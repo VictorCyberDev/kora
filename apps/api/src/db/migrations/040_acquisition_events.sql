@@ -49,7 +49,13 @@ BEGIN
     milestone_org_id := NEW.org_id;
     evidence_type := TG_TABLE_NAME;
     evidence_id := NEW.id::text;
-  ELSIF TG_TABLE_NAME = 'usage_events' AND NEW.dimension = 'EXPORT' THEN
+  ELSIF TG_TABLE_NAME = 'usage_events' THEN
+    -- A polymorphic trigger record only exposes the columns of its current
+    -- table. Keep the dimension read inside this table branch so inserts into
+    -- review_preview_shares never attempt to resolve NEW.dimension.
+    IF NEW.dimension IS DISTINCT FROM 'EXPORT' THEN
+      RETURN NEW;
+    END IF;
     milestone := 'first_export';
     milestone_org_id := NEW.org_id;
     evidence_type := 'usage_event';
