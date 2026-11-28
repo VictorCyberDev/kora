@@ -92,8 +92,10 @@ test("Meridian Bakes edits, persists, restores and exports a real motion timelin
   await page.getByRole("button", { name: "Video" }).click();
   await page.getByLabel("Open motion project").selectOption({ index: 1 });
   await expect(
-    page.getByDisplayValue("Christmas cakes, baked to order"),
-  ).toBeVisible();
+    page
+      .getByRole("group", { name: "Selected layer" })
+      .getByRole("textbox", { name: "Text", exact: true }),
+  ).toHaveValue("Christmas cakes, baked to order");
   await page.getByRole("button", { name: "Preview frames" }).click();
   await expect(page.getByAltText("Timeline preview")).toBeVisible();
   await page.getByRole("button", { name: "Play preview" }).click();
