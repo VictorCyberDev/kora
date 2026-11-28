@@ -204,15 +204,30 @@ export function TodayPage() {
         {(a) =>
           a.actions.length === 0 ? null : (
             <section className="card stack" aria-labelledby="do-h">
-              <p className="k-overline">Do next</p>
+              <p className="k-overline">Growth Advisor</p>
               <h2 id="do-h" style={{ margin: 0 }}>
                 What needs you today
               </h2>
+              <p className="muted">
+                Ranked from current business evidence. Krevstudio opens the
+                workflow; you remain in control of every public action.
+              </p>
               <ul className="k-checks">
                 {a.actions.map((x: J) => (
                   <li key={x.id} className="k-check">
                     <Link className="k-lead" to={todayActionPath(id!, x.to)}>
-                      <strong>{x.title}</strong>
+                      <span className="row between">
+                        <strong>{x.title}</strong>
+                        <Status
+                          kind={x.priority === "critical" ? "bad" : "wait"}
+                        >
+                          {x.priority === "critical"
+                            ? "Critical"
+                            : x.priority === "high"
+                              ? "High priority"
+                              : "Recommended"}
+                        </Status>
+                      </span>
                       <span className="muted">{x.why}</span>
                       <span className="small muted">{x.expectedOutcome}</span>
                       <span className="small muted">

@@ -76,8 +76,10 @@ test("Meridian Bakes edits, persists, restores and exports a real motion timelin
   await expect(scenes).toBeVisible();
   await scenes.getByRole("button", { name: /^1\./ }).click();
   await page.getByRole("button", { name: /1. text/ }).click();
-  await page
-    .getByLabel("Text", { exact: true })
+  const selectedLayer = page.getByRole("group", { name: "Selected layer" });
+  await expect(selectedLayer).toBeVisible();
+  await selectedLayer
+    .getByRole("textbox", { name: "Text", exact: true })
     .fill("Christmas cakes, baked to order");
   await page.getByLabel("Duration").fill("2.5");
   await page.getByLabel("Transition").selectOption("slide");

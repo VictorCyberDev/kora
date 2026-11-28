@@ -251,8 +251,11 @@ describe("M17 today", () => {
     });
     expect(a).toHaveLength(5);
     expect(a[0]!.id).toBe("incident");
+    expect(a[0]!.priority).toBe("critical");
     expect(a[1]!.id).toBe("leads");
+    expect(a[1]!.priority).toBe("high");
     expect(a.every((x) => x.why.length > 0)).toBe(true);
+    expect(a.every((x) => x.expectedOutcome.length > 0)).toBe(true);
   });
   it("returns nothing when there is nothing to do", () =>
     expect(todayActions(base)).toEqual([]));

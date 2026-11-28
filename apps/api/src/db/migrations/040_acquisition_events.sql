@@ -35,20 +35,30 @@ CREATE TRIGGER acquisition_events_immutable
 CREATE OR REPLACE FUNCTION record_acquisition_milestone() RETURNS trigger AS $$
 DECLARE
   milestone text;
+  milestone_org_id uuid;
   evidence_type text;
   evidence_id text;
 BEGIN
   IF TG_TABLE_NAME = 'business_profiles' THEN
     milestone := 'activation';
+    milestone_org_id := NEW.org_id;
     evidence_type := 'business_profile';
     evidence_id := NEW.site_id::text;
   ELSIF TG_TABLE_NAME IN ('site_versions','creative_documents','motion_projects') THEN
     milestone := 'first_project';
+    milestone_org_id := NEW.org_id;
     evidence_type := TG_TABLE_NAME;
     evidence_id := NEW.id::text;
   ELSIF TG_TABLE_NAME = 'usage_events' AND NEW.dimension = 'EXPORT' THEN
     milestone := 'first_export';
+    milestone_org_id := NEW.org_id;
     evidence_type := 'usage_event';
+    evidence_id := NEW.id::text;
+  ELSIF TG_TABLE_NAME = 'review_preview_shares' THEN
+    milestone := 'new_share';
+    SELECT org_id INTO milestone_org_id FROM asset_reviews
+      WHERE id=NEW.review_id AND site_id=NEW.site_id;
+    evidence_type := 'review_preview_share';
     evidence_id := NEW.id::text;
   ELSE
     RETURN NEW;
@@ -63,7 +73,7 @@ BEGIN
       now()
     )
   FROM acquisition_referrals r
-  WHERE r.org_id = NEW.org_id AND r.revoked_at IS NULL
+  WHERE r.org_id = milestone_org_id AND r.revoked_at IS NULL
   ON CONFLICT (referral_id, stage) DO NOTHING;
   RETURN NEW;
 END;
@@ -92,4 +102,9 @@ CREATE TRIGGER acquisition_motion_project_capture
 DROP TRIGGER IF EXISTS acquisition_export_capture ON usage_events;
 CREATE TRIGGER acquisition_export_capture
   AFTER INSERT ON usage_events
+  FOR EACH ROW EXECUTE FUNCTION record_acquisition_milestone();
+
+DROP TRIGGER IF EXISTS acquisition_new_share_capture ON review_preview_shares;
+CREATE TRIGGER acquisition_new_share_capture
+  AFTER INSERT ON review_preview_shares
   FOR EACH ROW EXECUTE FUNCTION record_acquisition_milestone();

@@ -469,6 +469,41 @@ d("creative loop over the API", () => {
       first_project: 1,
       first_export: 1,
     });
+    const design = await h.call(
+      "POST",
+      `/api/sites/${site.id}/creative-documents`,
+      {
+        cookie: owner.cookie,
+        body: {
+          kind: "flyer",
+          title: "Referral share proof",
+          headline: "Celebration cakes",
+          description: "Baked to order.",
+          cta: "Contact us",
+        },
+      },
+    );
+    expect(design.status).toBe(201);
+    const review = await h.call("POST", `/api/sites/${site.id}/asset-reviews`, {
+      cookie: owner.cookie,
+      body: {
+        objectType: "creative_document",
+        objectId: design.json.data.id,
+        version: 1,
+        title: "Review the referral flyer",
+      },
+    });
+    expect(review.status).toBe(201);
+    const shared = await h.call(
+      "POST",
+      `/api/sites/${site.id}/asset-reviews/${review.json.data.id}/share`,
+      { cookie: owner.cookie, body: { days: 7 } },
+    );
+    expect(shared.status).toBe(201);
+    const onward = await h.sql`SELECT stage, source_type FROM acquisition_events
+      WHERE org_id=${owner.orgId} AND stage='new_share'`;
+    expect(onward).toHaveLength(1);
+    expect(onward[0]?.source_type).toBe("review_preview_share");
     await expect(
       h.sql`UPDATE acquisition_events SET source_id='tampered'
         WHERE org_id=${owner.orgId}`,
