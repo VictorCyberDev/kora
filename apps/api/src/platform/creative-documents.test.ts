@@ -43,6 +43,8 @@ describe("Krevstudio editable documents", () => {
     );
     expect(creativeDocumentSchema.parse(doc)).toEqual(doc);
     expect(doc.brandVersion).toBe(3);
+    expect(doc.designSkillIds.length).toBeGreaterThan(0);
+    expect(new Set(doc.designSkillIds).size).toBe(doc.designSkillIds.length);
     expect(doc.slides).toHaveLength(kind === "carousel" ? 4 : 1);
     expect(doc.slides[0]!.layers.length).toBeGreaterThan(1);
     expect(renderSlideSvg(doc.slides[0]!)).toContain(
@@ -65,6 +67,16 @@ describe("Krevstudio editable documents", () => {
     const svg = renderSlideSvg(doc.slides[0]!);
     expect(svg).not.toContain("<script>");
     expect(svg).toContain("&lt;script&gt;");
+  });
+  it("keeps legacy documents readable while recording current design skills", () => {
+    const current = buildCreativeDocument(
+      { kind: "social", title: "Launch", headline: "Fresh bread" },
+      brand,
+    );
+    const legacy = { ...current } as Partial<typeof current>;
+    delete legacy.designSkillIds;
+    expect(creativeDocumentSchema.parse(legacy).designSkillIds).toEqual([]);
+    expect(current.designSkillIds).not.toEqual([]);
   });
   it("builds structurally distinct editable layouts, not three color swaps", () => {
     const rendered = [0, 1, 2].map((direction) =>

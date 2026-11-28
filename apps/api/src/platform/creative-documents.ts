@@ -102,6 +102,10 @@ export const creativeDocumentSchema = z.object({
     ])
     .nullable()
     .default(null),
+  designSkillIds: z
+    .array(z.string().regex(/^[a-z][a-z0-9-]{2,79}$/))
+    .max(32)
+    .default([]),
   slides: z.array(slideSchema).min(1).max(10),
   sourcePrompt: z.string().max(1000),
 });
@@ -858,6 +862,7 @@ export function buildCreativeDocument(
     brandVersion: brand.version,
     approvedLogoId: brand.approvedLogo?.id ?? null,
     logoForm: request.kind === "logo" ? request.logoForm : null,
+    designSkillIds: skills.entries.map((entry) => entry.id),
     slides,
     sourcePrompt: request.headline,
   });
