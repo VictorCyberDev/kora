@@ -41,6 +41,7 @@ export function Landing() {
             <div className="row" aria-label="Choose what to create first">
               <Link to="/signup?goal=logo">Create a logo</Link>
               <Link to="/signup?goal=flyer">Design a flyer</Link>
+              <Link to="/signup?goal=social">Social designs</Link>
               <Link to="/signup?goal=video">Make a video</Link>
               <Link to="/signup?goal=campaign">Launch a campaign</Link>
             </div>
@@ -376,7 +377,7 @@ function AuthForm({ mode }: { mode: "login" | "signup" }) {
             : firstGoal === "video"
               ? `/app/sites/${workspace.id}/presence?goal=video`
               : ["logo", "flyer", "social"].includes(firstGoal)
-                ? `/app/sites/${workspace.id}/creative-studio`
+                ? `/app/sites/${workspace.id}/creative-studio?format=${firstGoal}`
                 : `/app/sites/${workspace.id}/create`,
         );
       }

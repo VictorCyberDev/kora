@@ -218,7 +218,12 @@ export function KrevCreativeStudio() {
     }>;
   } | null>(null);
 
-  const [createKind, setCreateKind] = useState("flyer");
+  const [createKind, setCreateKind] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get("format");
+    return PRESETS.some(([, value]) => value === requested)
+      ? (requested as string)
+      : "flyer";
+  });
   const [title, setTitle] = useState("");
   const [headline, setHeadline] = useState("");
   const [description, setDescription] = useState("");
