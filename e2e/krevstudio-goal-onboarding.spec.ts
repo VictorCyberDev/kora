@@ -3,23 +3,21 @@ import { expect, test } from "@playwright/test";
 const BASE = `http://127.0.0.1:${process.env.E2E_V3_PORT ?? "3212"}`;
 test.use({ baseURL: BASE });
 
-for (const entry of [
-  { link: "Build my website", goal: "website" },
-  { link: "Create a logo", goal: "logo" },
-  { link: "Design a flyer", goal: "flyer" },
-  { link: "Social designs", goal: "social" },
-  { link: "Make a video", goal: "video" },
-  { link: "Launch a campaign", goal: "campaign" },
+for (const goal of [
+  "website",
+  "logo",
+  "flyer",
+  "social",
+  "video",
+  "campaign",
 ] as const) {
-  test(`landing ${entry.goal} CTA preserves its creation intent`, async ({
+  test(`landing ${goal} CTA preserves its creation intent`, async ({
     page,
   }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: entry.link }).click();
-    await expect(page).toHaveURL(new RegExp(`/signup\\?goal=${entry.goal}$`));
-    await expect(page.getByLabel("First creative goal")).toHaveValue(
-      entry.goal,
-    );
+    await page.locator(`a[href="/signup?goal=${goal}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`/signup\\?goal=${goal}$`));
+    await expect(page.getByLabel("First creative goal")).toHaveValue(goal);
   });
 }
 

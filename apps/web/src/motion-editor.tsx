@@ -829,7 +829,7 @@ export function MotionTimelineEditor({
                 ))}
               </div>
               {activeLayer && (
-                <div className="stack" aria-label="Selected layer">
+                <div className="stack" role="group" aria-label="Selected layer">
                   {activeLayer.type === "text" && (
                     <label>
                       Text
