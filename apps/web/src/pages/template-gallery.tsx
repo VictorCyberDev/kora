@@ -12,8 +12,13 @@ const label = (value: string) =>
 export function TemplateGallery() {
   const { id } = useParams();
   const gallery = useLoad(() => api("GET", "/api/templates"), []);
+  const discovery = useLoad(
+    () => api("GET", `/api/sites/${id}/templates/state`),
+    [id],
+  );
   const [industry, setIndustry] = useState("all");
   const [style, setStyle] = useState("all");
+  const [collection, setCollection] = useState("all");
   const [query, setQuery] = useState("");
   const [preview, setPreview] = useState<{ url: string; title: string } | null>(
     null,
@@ -24,31 +29,85 @@ export function TemplateGallery() {
   const [creationMode, setCreationMode] = useState("quick-start");
   const [instruction, setInstruction] = useState("");
   const templates: J[] = gallery.data?.templates ?? [];
+  const discoveryById = useMemo(
+    () =>
+      new Map<string, J>(
+        (discovery.data ?? []).map((item: J) => [item.templateId, item]),
+      ),
+    [discovery.data],
+  );
   const styles = useMemo(
     () => [...new Set(templates.flatMap((template) => template.tags))].sort(),
     [templates],
   );
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return templates.filter(
-      (template) =>
-        (industry === "all" || template.industry === industry) &&
-        (style === "all" || template.tags.includes(style)) &&
-        (!needle ||
-          [
-            template.templateId,
-            template.subIndustry,
-            template.designDirection,
-            template.summary,
-            ...template.tags,
-          ].some((value: string) => value.toLowerCase().includes(needle))),
-    );
-  }, [industry, query, style, templates]);
+    return templates
+      .filter(
+        (template) =>
+          (industry === "all" || template.industry === industry) &&
+          (style === "all" || template.tags.includes(style)) &&
+          (collection === "all" ||
+            (collection === "favorites" &&
+              discoveryById.get(template.templateId)?.favorite) ||
+            (collection === "recent" &&
+              discoveryById.get(template.templateId)?.lastViewedAt)) &&
+          (!needle ||
+            [
+              template.templateId,
+              template.subIndustry,
+              template.designDirection,
+              template.summary,
+              ...template.tags,
+            ].some((value: string) => value.toLowerCase().includes(needle))),
+      )
+      .sort((a, b) => {
+        if (collection !== "recent") return 0;
+        return String(
+          discoveryById.get(b.templateId)?.lastViewedAt ?? "",
+        ).localeCompare(
+          String(discoveryById.get(a.templateId)?.lastViewedAt ?? ""),
+        );
+      });
+  }, [collection, discoveryById, industry, query, style, templates]);
+
+  const recordView = async (templateId: string) => {
+    await api("POST", `/api/sites/${id}/templates/${templateId}/view`, {});
+    discovery.reload();
+  };
+
+  const openDemo = async (template: J) => {
+    setError(null);
+    try {
+      await recordView(template.templateId);
+      setPreview({
+        url: `/api/templates/${template.templateId}/preview/`,
+        title: template.designDirection,
+      });
+    } catch (reason) {
+      setError(errText(reason));
+    }
+  };
+
+  const toggleFavorite = async (template: J) => {
+    setError(null);
+    try {
+      await api(
+        "POST",
+        `/api/sites/${id}/templates/${template.templateId}/favorite`,
+        { favorite: !discoveryById.get(template.templateId)?.favorite },
+      );
+      discovery.reload();
+    } catch (reason) {
+      setError(errText(reason));
+    }
+  };
 
   const previewWithBrand = async (template: J) => {
     setBusy(template.templateId);
     setError(null);
     try {
+      await recordView(template.templateId);
       const result = await api(
         "POST",
         `/api/sites/${id}/templates/${template.templateId}/preview`,
@@ -108,7 +167,7 @@ export function TemplateGallery() {
           style={{
             display: "grid",
             gridTemplateColumns:
-              "minmax(220px,2fr) repeat(2,minmax(150px,1fr))",
+              "minmax(220px,2fr) repeat(3,minmax(140px,1fr))",
             gap: 12,
           }}
         >
@@ -146,6 +205,17 @@ export function TemplateGallery() {
                   {label(value)}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            <span className="small muted">Collection</span>
+            <select
+              value={collection}
+              onChange={(event) => setCollection(event.target.value)}
+            >
+              <option value="all">All designs</option>
+              <option value="favorites">Saved favorites</option>
+              <option value="recent">Recently viewed</option>
             </select>
           </label>
         </div>
@@ -220,12 +290,7 @@ export function TemplateGallery() {
                   <button
                     type="button"
                     aria-label={`Preview ${template.designDirection}`}
-                    onClick={() =>
-                      setPreview({
-                        url: `/api/templates/${template.templateId}/preview/`,
-                        title: template.designDirection,
-                      })
-                    }
+                    onClick={() => void openDemo(template)}
                     style={{
                       display: "grid",
                       gridTemplateRows: "2.2fr 1fr",
@@ -278,6 +343,18 @@ export function TemplateGallery() {
                         </span>
                       ))}
                     </div>
+                    <button
+                      type="button"
+                      className="btn quiet sm"
+                      aria-pressed={Boolean(
+                        discoveryById.get(template.templateId)?.favorite,
+                      )}
+                      onClick={() => void toggleFavorite(template)}
+                    >
+                      {discoveryById.get(template.templateId)?.favorite
+                        ? "★ Saved"
+                        : "☆ Save favorite"}
+                    </button>
                     <div className="row">
                       <button
                         type="button"

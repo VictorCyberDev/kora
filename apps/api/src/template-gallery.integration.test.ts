@@ -42,6 +42,32 @@ d("premium website template gallery", () => {
     const template = gallery.json.data.templates[0];
     expect(template.templateId).toMatch(/^krev-bakery-/);
 
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${site.id}/templates/${template.templateId}/view`,
+          { cookie: owner.cookie, body: {} },
+        )
+      ).status,
+    ).toBe(200);
+    const favorite = await h.call(
+      "POST",
+      `/api/sites/${site.id}/templates/${template.templateId}/favorite`,
+      { cookie: owner.cookie, body: { favorite: true } },
+    );
+    expect(favorite.status).toBe(200);
+    const discovery = await h.call(
+      "GET",
+      `/api/sites/${site.id}/templates/state`,
+      { cookie: owner.cookie },
+    );
+    expect(discovery.json.data[0]).toMatchObject({
+      templateId: template.templateId,
+      favorite: true,
+      viewCount: 1,
+    });
+
     const demo = await fetch(
       `${h.base}/api/templates/${template.templateId}/preview/`,
       { headers: { cookie: owner.cookie } },
@@ -101,6 +127,12 @@ d("premium website template gallery", () => {
     expect(applied.status).toBe(201);
     expect(applied.json.data.template.templateId).toBe(template.templateId);
     expect(applied.json.data.creationMode).toBe("expert-edit");
+    const selected = await h.call(
+      "GET",
+      `/api/sites/${site.id}/templates/state`,
+      { cookie: owner.cookie },
+    );
+    expect(selected.json.data[0].selectedCount).toBe(1);
 
     const stored = await h.call(
       "GET",

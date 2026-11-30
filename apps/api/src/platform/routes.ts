@@ -758,6 +758,75 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
     return { data: templateSummary(template) };
   });
 
+  app.get("/api/sites/:id/templates/state", async (req) => {
+    const { site } = await siteFor(req, idParam.parse(req.params).id);
+    const userId = requireUser(req).userId;
+    const rows = await platform.sql`
+      SELECT template_id, template_version, favorite, view_count,
+        selected_count, last_viewed_at, last_selected_at
+      FROM template_discovery_state
+      WHERE org_id=${site.orgId} AND user_id=${userId}
+      ORDER BY favorite DESC, last_viewed_at DESC NULLS LAST
+      LIMIT 100`;
+    return {
+      data: rows.map((row) => ({
+        templateId: String(row.template_id),
+        templateVersion: String(row.template_version),
+        favorite: Boolean(row.favorite),
+        viewCount: Number(row.view_count),
+        selectedCount: Number(row.selected_count),
+        lastViewedAt: row.last_viewed_at
+          ? new Date(row.last_viewed_at as string).toISOString()
+          : null,
+        lastSelectedAt: row.last_selected_at
+          ? new Date(row.last_selected_at as string).toISOString()
+          : null,
+      })),
+    };
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/view", async (req) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id);
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const userId = requireUser(req).userId;
+    await platform.sql`
+      INSERT INTO template_discovery_state
+        (org_id, user_id, template_id, template_version, view_count, last_viewed_at)
+      VALUES (${site.orgId}, ${userId}, ${template.templateId},
+        ${template.templateVersion}, 1, now())
+      ON CONFLICT (org_id, user_id, template_id) DO UPDATE SET
+        template_version=EXCLUDED.template_version,
+        view_count=template_discovery_state.view_count + 1,
+        last_viewed_at=now(), updated_at=now()`;
+    return { data: { templateId, viewed: true } };
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/favorite", async (req) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id);
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const { favorite } = z
+      .object({ favorite: z.boolean() })
+      .parse(req.body ?? {});
+    const userId = requireUser(req).userId;
+    await platform.sql`
+      INSERT INTO template_discovery_state
+        (org_id, user_id, template_id, template_version, favorite)
+      VALUES (${site.orgId}, ${userId}, ${template.templateId},
+        ${template.templateVersion}, ${favorite})
+      ON CONFLICT (org_id, user_id, template_id) DO UPDATE SET
+        template_version=EXCLUDED.template_version,
+        favorite=EXCLUDED.favorite, updated_at=now()`;
+    return { data: { templateId, favorite } };
+  });
+
   app.get("/api/templates/:templateId/preview/*", (req, reply) => {
     requireUser(req);
     const { templateId } = templateIdParam.parse(req.params);
@@ -850,6 +919,15 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
       requireUser(req).userId,
       previous?.id ? String(previous.id) : null,
     );
+    await platform.sql`
+      INSERT INTO template_discovery_state
+        (org_id, user_id, template_id, template_version, selected_count, last_selected_at)
+      VALUES (${site.orgId}, ${requireUser(req).userId}, ${template.templateId},
+        ${template.templateVersion}, 1, now())
+      ON CONFLICT (org_id, user_id, template_id) DO UPDATE SET
+        template_version=EXCLUDED.template_version,
+        selected_count=template_discovery_state.selected_count + 1,
+        last_selected_at=now(), updated_at=now()`;
     await platform.recordGeneration({
       siteId: site.id,
       orgId: site.orgId,
