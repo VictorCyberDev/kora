@@ -49,6 +49,10 @@ const WebsiteStudio = lazyPage(
   () => import("./pages/website-studio"),
   "WebsiteStudio",
 );
+const TemplateGallery = lazyPage(
+  () => import("./pages/template-gallery"),
+  "TemplateGallery",
+);
 const MemoryPage = lazyPage(() => import("./pages/intel"), "MemoryPage");
 const ResultsPage = lazyPage(() => import("./pages/intel"), "ResultsPage");
 const ReviewsPage = lazyPage(() => import("./pages/intel"), "ReviewsPage");
@@ -460,6 +464,7 @@ export function App() {
             <Route path="customers" element={<CustomersPage />} />
             <Route path="build" element={<Build />} />
             <Route path="website-studio" element={<WebsiteStudio />} />
+            <Route path="templates" element={<TemplateGallery />} />
             <Route path="creative-studio" element={<KrevCreativeStudio />} />
             <Route path="deployments" element={<DeploymentsPage />} />
             <Route path="incidents" element={<IncidentsList />} />

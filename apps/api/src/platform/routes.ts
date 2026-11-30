@@ -22,13 +22,18 @@ import {
   criticV3,
   gradeByDimension,
   inferBrandOs,
+  paletteFromColorway,
+  parseSiteSpecV3,
+  personalizeWebsiteTemplate,
+  PREMIUM_TEMPLATE_BENCHMARK_20,
+  premiumTemplateById,
   type AnySiteSpec,
   type StructuredEdit,
 } from "@kora/site-schema";
 import { budgetBreaches } from "@kora/growth";
 import { BrandOsStore, learnedTaste } from "./brand-os-store.js";
 import { previewDirections } from "./directions.js";
-import { fatigueAvoid, tasteSignals } from "@kora/creative";
+import { brandOsHash, fatigueAvoid, tasteSignals } from "@kora/creative";
 import { designContext } from "./design-context.js";
 import type { DirectionTrace } from "./author.js";
 import { loadOwnerMedia, mediaBase } from "./owner-media-loader.js";
@@ -582,6 +587,273 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
       parentId,
     });
   };
+
+  const templateIdParam = z.object({
+    templateId: z.string().regex(/^krev-[a-z0-9-]{4,80}$/),
+  });
+  const templateSummary = (
+    template: (typeof PREMIUM_TEMPLATE_BENCHMARK_20)[number],
+  ) => ({
+    templateId: template.templateId,
+    templateVersion: template.templateVersion,
+    status: template.status,
+    industry: template.industry,
+    subIndustry: template.subIndustry,
+    designDirection: template.designDirection,
+    layoutFamily: template.layoutFamily,
+    summary: template.summary,
+    tags: template.tags,
+    pageStructure: template.pageStructure,
+    designTokens: template.designTokens,
+    swatches: [
+      template.baseSpec.design.palette.background,
+      template.baseSpec.design.palette.foreground,
+      template.baseSpec.design.palette.primary,
+      template.baseSpec.design.palette.accent,
+    ],
+    supportedFeatures: template.supportedFeatures,
+    previewAssets: template.previewAssets,
+    licenseProvenance: template.licenseProvenance,
+  });
+  const applyApprovedBrand = async (
+    siteId: string,
+    spec: ReturnType<typeof personalizeWebsiteTemplate>,
+  ) => {
+    const latest = await brandOs.latest(siteId);
+    if (!latest) return spec;
+    const approved = latest.brandOs;
+    return parseSiteSpecV3({
+      ...spec,
+      brand: {
+        osVersion: latest.version,
+        osHash: brandOsHash(approved),
+        directionId: approved.directionId,
+        grammarId: approved.grammarId,
+        directionName: latest.directionName,
+        strategy: approved.strategy,
+      },
+      design: {
+        ...spec.design,
+        genome: approved.genome,
+        palette: paletteFromColorway({
+          id: approved.visual.colorwayId,
+          label: "Approved BrandOS",
+          bg: approved.visual.palette.background,
+          fg: approved.visual.palette.foreground,
+          primary: approved.visual.palette.primary,
+          secondary: approved.visual.palette.secondary,
+          accent: approved.visual.palette.accent,
+          mode: approved.visual.mode,
+        }),
+        colorwayId: approved.visual.colorwayId,
+        mode: approved.visual.mode,
+      },
+      artDirection: approved.media.briefs,
+      meta: {
+        ...spec.meta,
+        appliedDesignRules: [
+          ...new Set([
+            ...spec.meta.appliedDesignRules,
+            `brand-os:${latest.version}@${latest.hash}`,
+          ]),
+        ],
+      },
+    });
+  };
+  const templatePreviews = new Map<
+    string,
+    { userId: string; expires: number; files: Record<string, string> }
+  >();
+
+  app.get("/api/templates", (req) => {
+    requireUser(req);
+    const query = z
+      .object({
+        industry: z.string().max(80).optional(),
+        style: z.string().max(80).optional(),
+        q: z.string().max(100).optional(),
+      })
+      .parse(req.query ?? {});
+    const needle = query.q?.trim().toLowerCase();
+    const style = query.style?.trim().toLowerCase();
+    const templates = PREMIUM_TEMPLATE_BENCHMARK_20.filter(
+      (template) =>
+        (!query.industry || template.industry === query.industry) &&
+        (!style ||
+          template.tags.some((tag) => tag.toLowerCase().includes(style)) ||
+          template.designDirection.toLowerCase().includes(style)) &&
+        (!needle ||
+          [
+            template.templateId,
+            template.industry,
+            template.subIndustry,
+            template.designDirection,
+            template.summary,
+            ...template.tags,
+          ].some((value) => value.toLowerCase().includes(needle))),
+    );
+    return {
+      data: {
+        total: PREMIUM_TEMPLATE_BENCHMARK_20.length,
+        count: templates.length,
+        industries: [
+          ...new Set(
+            PREMIUM_TEMPLATE_BENCHMARK_20.map((template) => template.industry),
+          ),
+        ],
+        templates: templates.map(templateSummary),
+      },
+    };
+  });
+
+  app.get("/api/templates/:templateId", (req) => {
+    requireUser(req);
+    const template = premiumTemplateById(
+      templateIdParam.parse(req.params).templateId,
+    );
+    if (!template) throw notFound();
+    return { data: templateSummary(template) };
+  });
+
+  app.get("/api/templates/:templateId/preview/*", (req, reply) => {
+    requireUser(req);
+    const { templateId } = templateIdParam.parse(req.params);
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const files = renderAnySite(template.baseSpec);
+    return sendArtifact(
+      reply,
+      files,
+      (req.params as Record<string, string>)["*"] ?? "",
+      `/api/templates/${templateId}/preview/`,
+      { "x-frame-options": "SAMEORIGIN" },
+    );
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/preview", async (req) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id, "MEMBER");
+    await entitled(site.orgId, "canGenerate");
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const input = briefSchema.partial().parse(req.body ?? {});
+    const brief = briefSchema.parse({
+      ...input,
+      name: input.name ?? site.name,
+      description: input.description ?? site.description,
+      industry: input.industry ?? template.subIndustry,
+    });
+    let spec = personalizeWebsiteTemplate(
+      template,
+      brief,
+      await ownerPlan(site.id, site.orgId, brief.industry),
+    );
+    spec = await applyApprovedBrand(site.id, spec);
+    const token = randomBytes(16).toString("hex");
+    for (const [key, held] of templatePreviews)
+      if (held.expires < Date.now()) templatePreviews.delete(key);
+    if (templatePreviews.size >= 200)
+      templatePreviews.delete(templatePreviews.keys().next().value!);
+    templatePreviews.set(token, {
+      userId: requireUser(req).userId,
+      expires: Date.now() + 30 * 60_000,
+      files: renderAnySite(spec),
+    });
+    return {
+      data: {
+        template: templateSummary(template),
+        previewUrl: `/api/template-previews/${token}/`,
+        brandOsVersion: spec.brand.osVersion,
+        deterministic: true,
+      },
+    };
+  });
+
+  app.get("/api/template-previews/:token/*", (req, reply) => {
+    const { token } = z
+      .object({ token: z.string().regex(/^[a-f0-9]{32}$/) })
+      .parse(req.params);
+    const held = templatePreviews.get(token);
+    if (
+      !held ||
+      held.userId !== requireUser(req).userId ||
+      held.expires < Date.now()
+    )
+      throw notFound();
+    return sendArtifact(
+      reply,
+      held.files,
+      (req.params as Record<string, string>)["*"] ?? "",
+      `/api/template-previews/${token}/`,
+      { "x-frame-options": "SAMEORIGIN" },
+    );
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/apply", async (req, reply) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id, "MEMBER");
+    await entitled(site.orgId, "canGenerate");
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const input = briefSchema.partial().parse(req.body ?? {});
+    const brief = briefSchema.parse({
+      ...input,
+      name: input.name ?? site.name,
+      description: input.description ?? site.description,
+      industry: input.industry ?? template.subIndustry,
+    });
+    let spec = personalizeWebsiteTemplate(
+      template,
+      brief,
+      await ownerPlan(site.id, site.orgId, brief.industry),
+    );
+    spec = await applyApprovedBrand(site.id, spec);
+    const previous = (await platform.listVersions(site.id))[0];
+    const version = await buildVersion(
+      site,
+      spec,
+      "DETERMINISTIC",
+      requireUser(req).userId,
+      previous?.id ? String(previous.id) : null,
+    );
+    await platform.recordGeneration({
+      siteId: site.id,
+      orgId: site.orgId,
+      kind: "GENERATE",
+      prompt: `Template ${template.templateId}@${template.templateVersion}`,
+      status: "SUCCEEDED",
+      source: "DETERMINISTIC",
+      versionId: version.id,
+      inputTokens: 0,
+      outputTokens: 0,
+      createdBy: requireUser(req).userId,
+    });
+    await platform.recordUsage(site.orgId, site.id, "GENERATION", 1, {
+      source: "DETERMINISTIC",
+      templateId: template.templateId,
+      templateVersion: template.templateVersion,
+    });
+    await platform.audit({
+      orgId: site.orgId,
+      actorUserId: requireUser(req).userId,
+      action: "site.template_applied",
+      objectType: "site_version",
+      objectId: version.id,
+      requestId: req.id,
+      metadata: {
+        templateId: template.templateId,
+        templateVersion: template.templateVersion,
+      },
+    });
+    return reply.code(201).send({
+      data: { version, template: templateSummary(template) },
+    });
+  });
+
   app.post("/api/sites/:id/generate", async (req, reply) => {
     const { site } = await siteFor(req, idParam.parse(req.params).id, "MEMBER");
     await entitled(site.orgId, "canGenerate");

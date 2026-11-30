@@ -87,6 +87,7 @@ export function SiteShell() {
               [`${base}/create`, "Create"],
               [`${base}/images`, "Images"],
               [`${base}/creative-studio`, "Graphics & logos"],
+              [`${base}/templates`, "Website templates"],
               [`${base}/website-studio`, "Website editor"],
               [`${base}/build`, "Build"],
             ],
