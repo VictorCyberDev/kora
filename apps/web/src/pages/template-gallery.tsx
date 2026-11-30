@@ -94,7 +94,7 @@ export function TemplateGallery() {
               creating a draft.
             </p>
           </div>
-          <span className="badge-test">20-design benchmark</span>
+          <span className="badge-test">100 premium designs</span>
         </div>
         <div
           style={{

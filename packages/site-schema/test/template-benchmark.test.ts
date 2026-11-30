@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PREMIUM_TEMPLATE_BENCHMARK_20,
+  PREMIUM_TEMPLATES_100,
   TEMPLATE_INDUSTRIES,
   criticV3,
   lintArtifact,
@@ -24,15 +25,22 @@ describe("Release B premium template benchmark", () => {
     expect([...counts.values()]).toEqual([4, 4, 4, 4, 4]);
   });
 
+  it("contains exactly 25 industries with four production templates each", () => {
+    expect(PREMIUM_TEMPLATES_100).toHaveLength(100);
+    const counts = new Map<string, number>();
+    for (const template of PREMIUM_TEMPLATES_100)
+      counts.set(template.industry, (counts.get(template.industry) ?? 0) + 1);
+    expect(counts.size).toBe(25);
+    expect([...counts.values()].every((count) => count === 4)).toBe(true);
+  });
+
   it("uses distinct structures, not palette recolours", () => {
-    const signatures = PREMIUM_TEMPLATE_BENCHMARK_20.map(
-      templateStructuralSignature,
-    );
-    expect(new Set(signatures).size).toBe(20);
+    const signatures = PREMIUM_TEMPLATES_100.map(templateStructuralSignature);
+    expect(new Set(signatures).size).toBe(100);
   });
 
   it("renders every template through the production v3 renderer without blocking quality issues", () => {
-    for (const template of PREMIUM_TEMPLATE_BENCHMARK_20) {
+    for (const template of PREMIUM_TEMPLATES_100) {
       const files = renderSiteV3(template.baseSpec, {
         formEndpoint:
           "https://kora.example/api/public/sites/template-preview/forms",
@@ -52,7 +60,7 @@ describe("Release B premium template benchmark", () => {
   });
 
   it("keeps demo material visibly sample-only and records first-party licensing", () => {
-    for (const template of PREMIUM_TEMPLATE_BENCHMARK_20) {
+    for (const template of PREMIUM_TEMPLATES_100) {
       expect(template.baseSpec.business.name).toMatch(/^Sample /);
       expect(template.mediaRights.demoContent).toBe(
         "sample-only-remove-before-publish",
@@ -68,7 +76,7 @@ describe("Release B premium template benchmark", () => {
   });
 
   it("personalizes every design from verified facts without leaking demo content", () => {
-    for (const template of PREMIUM_TEMPLATE_BENCHMARK_20) {
+    for (const template of PREMIUM_TEMPLATES_100) {
       const spec = personalizeWebsiteTemplate(template, {
         name: "Meridian Bakes",
         description:
@@ -88,5 +96,45 @@ describe("Release B premium template benchmark", () => {
         criticV3(spec).filter((issue) => issue.severity === "block"),
       ).toEqual([]);
     }
+  });
+
+  it("survives contrasting names, content quantities and contact paths", () => {
+    const identities = [
+      {
+        name: "A Very Long but Genuine Business Name for a Regional Owner-Operated Company",
+        description:
+          "This business supplies a detailed range of customer services across a regional service area.",
+        goal: "leads" as const,
+        services: [
+          "Initial consultation and requirements review",
+          "Custom service planning and delivery",
+          "Ongoing customer support",
+          "Special project enquiries",
+          "Business account enquiries",
+        ],
+        email: "owner@example.com",
+      },
+      {
+        name: "Nia Studio",
+        description:
+          "A small owner-operated business offering one focused service.",
+        goal: "calls" as const,
+        phone: "+2348012345678",
+        services: ["Focused service"],
+      },
+    ];
+    for (const template of PREMIUM_TEMPLATES_100)
+      for (const identity of identities) {
+        const spec = personalizeWebsiteTemplate(template, {
+          ...identity,
+          industry: template.subIndustry,
+        });
+        expect(spec.business.name).toBe(identity.name);
+        expect(parseSiteSpecV3(spec)).toEqual(spec);
+        expect(
+          criticV3(spec).filter((issue) => issue.severity === "block"),
+        ).toEqual([]);
+        expect(lintArtifact(renderSiteV3(spec))).toEqual([]);
+      }
   });
 });

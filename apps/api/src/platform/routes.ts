@@ -25,7 +25,7 @@ import {
   paletteFromColorway,
   parseSiteSpecV3,
   personalizeWebsiteTemplate,
-  PREMIUM_TEMPLATE_BENCHMARK_20,
+  PREMIUM_TEMPLATES_100,
   premiumTemplateById,
   type AnySiteSpec,
   type StructuredEdit,
@@ -592,7 +592,7 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
     templateId: z.string().regex(/^krev-[a-z0-9-]{4,80}$/),
   });
   const templateSummary = (
-    template: (typeof PREMIUM_TEMPLATE_BENCHMARK_20)[number],
+    template: (typeof PREMIUM_TEMPLATES_100)[number],
   ) => ({
     templateId: template.templateId,
     templateVersion: template.templateVersion,
@@ -676,7 +676,7 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
       .parse(req.query ?? {});
     const needle = query.q?.trim().toLowerCase();
     const style = query.style?.trim().toLowerCase();
-    const templates = PREMIUM_TEMPLATE_BENCHMARK_20.filter(
+    const templates = PREMIUM_TEMPLATES_100.filter(
       (template) =>
         (!query.industry || template.industry === query.industry) &&
         (!style ||
@@ -694,11 +694,11 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
     );
     return {
       data: {
-        total: PREMIUM_TEMPLATE_BENCHMARK_20.length,
+        total: PREMIUM_TEMPLATES_100.length,
         count: templates.length,
         industries: [
           ...new Set(
-            PREMIUM_TEMPLATE_BENCHMARK_20.map((template) => template.industry),
+            PREMIUM_TEMPLATES_100.map((template) => template.industry),
           ),
         ],
         templates: templates.map(templateSummary),

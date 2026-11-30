@@ -215,5 +215,10 @@ export function templateStructuralSignature(template: WebsiteTemplate): string {
     layouts: template.baseSpec.pages.flatMap((page) =>
       page.sections.map((section) => section.layout),
     ),
+    heroVariants: template.baseSpec.pages.flatMap((page) =>
+      page.sections.map((section) =>
+        section.type === "hero" ? section.variant : null,
+      ),
+    ),
   });
 }

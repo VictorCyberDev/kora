@@ -37,7 +37,7 @@ d("premium website template gallery", () => {
       },
     );
     expect(gallery.status).toBe(200);
-    expect(gallery.json.data.total).toBe(20);
+    expect(gallery.json.data.total).toBe(100);
     expect(gallery.json.data.count).toBe(4);
     const template = gallery.json.data.templates[0];
     expect(template.templateId).toMatch(/^krev-bakery-/);

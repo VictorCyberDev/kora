@@ -38,7 +38,10 @@ export const BrandOSSchema = z.object({
     /** Uploaded logo asset id, or null. Kora never claims a generated mark is the owner's trademark. */
     logoAssetId: z.string().max(80).nullable().default(null),
     wordmark: z.object({
-      text: z.string().max(60),
+      // Business names are valid up to 100 characters throughout Business
+      // Truth and SiteSpec. BrandOS must preserve that authoritative value;
+      // renderers are responsible for responsive fitting, never truncation.
+      text: z.string().max(100),
       style: z.enum(["typographic", "monogram"]),
       replaceable: z.literal(true).default(true),
     }),

@@ -123,7 +123,7 @@ const rows = (
     imageRoles,
   }));
 
-const CONFIGS: BenchmarkConfig[] = [
+const BENCHMARK_CONFIGS: BenchmarkConfig[] = [
   ...rows(
     "bakery-cakes",
     "Celebration bakery",
@@ -343,6 +343,1177 @@ const CONFIGS: BenchmarkConfig[] = [
   ),
 ];
 
+type IndustryGroup = {
+  industry: BenchmarkConfig["industry"];
+  subIndustry: string;
+  prefix: string;
+  brief: CreativeBrief;
+  directions: Array<[string, string, string[], string[]]>;
+  features: BenchmarkConfig["features"];
+};
+
+const FULL_CATALOGUE_GROUPS: IndustryGroup[] = [
+  {
+    industry: "barbershops",
+    subIndustry: "Modern barbershop",
+    prefix: "barber",
+    brief: {
+      name: "Sample Northline Barber",
+      description:
+        "Sample barbershop offering haircuts, beard grooming and appointment bookings.",
+      industry: "Barbershop",
+      goal: "bookings",
+      services: ["Haircuts", "Beard grooming", "Consultations"],
+      assets: {
+        logo: true,
+        photos: 8,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "precision-grid",
+        "precision-practice",
+        ["precise", "booking"],
+        ["cut", "barber", "detail"],
+      ],
+      [
+        "street-poster",
+        "neighbourhood-energy",
+        ["bold", "street"],
+        ["portrait", "shop", "result"],
+      ],
+      [
+        "heritage-chair",
+        "trade-solid",
+        ["heritage", "craft"],
+        ["chair", "tools", "service"],
+      ],
+      [
+        "after-hours",
+        "after-dark",
+        ["dark", "premium"],
+        ["night-interior", "portrait", "detail"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "gallery",
+      "booking-request",
+      "contact-form",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "skincare-beauty-products",
+    subIndustry: "Skincare product brand",
+    prefix: "skincare",
+    brief: {
+      name: "Sample Kindred Skin",
+      description:
+        "Sample skincare brand presenting cleansers, serums and daily care products.",
+      industry: "Skincare and beauty products",
+      goal: "sales",
+      services: ["Cleansers", "Serums", "Daily care"],
+      assets: {
+        logo: true,
+        photos: 10,
+        testimonials: 0,
+        prices: false,
+        team: false,
+      },
+    },
+    directions: [
+      [
+        "clinical-calm",
+        "precision-practice",
+        ["clinical", "calm"],
+        ["product", "texture", "routine"],
+      ],
+      [
+        "botanical-journal",
+        "lush-retreat",
+        ["botanical", "editorial"],
+        ["ingredient", "product", "ritual"],
+      ],
+      [
+        "shelf-signal",
+        "signal-product",
+        ["product", "digital"],
+        ["packaging", "product-line", "detail"],
+      ],
+      [
+        "beauty-monograph",
+        "fashion-edit",
+        ["luxury", "fashion"],
+        ["campaign", "product", "texture"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "catalogue",
+      "gallery",
+      "contact-form",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "fashion-clothing",
+    subIndustry: "Independent fashion label",
+    prefix: "fashion",
+    brief: {
+      name: "Sample Line & Loom",
+      description:
+        "Sample fashion label presenting seasonal collections and made-to-order clothing.",
+      industry: "Fashion and clothing",
+      goal: "sales",
+      services: [
+        "Seasonal collections",
+        "Made-to-order clothing",
+        "Style enquiries",
+      ],
+      assets: {
+        logo: true,
+        photos: 12,
+        testimonials: 0,
+        prices: false,
+        team: false,
+      },
+    },
+    directions: [
+      [
+        "runway-edit",
+        "fashion-edit",
+        ["editorial", "runway"],
+        ["lookbook", "garment", "campaign"],
+      ],
+      [
+        "atelier-notes",
+        "handmade-modern",
+        ["atelier", "craft"],
+        ["process", "fabric", "finished-look"],
+      ],
+      [
+        "collection-grid",
+        "quiet-authority",
+        ["catalogue", "modern"],
+        ["collection", "product", "detail"],
+      ],
+      [
+        "quiet-label",
+        "gallery-monograph",
+        ["minimal", "gallery"],
+        ["portrait", "silhouette", "detail"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "catalogue",
+      "gallery",
+      "contact-form",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "jewelry-accessories",
+    subIndustry: "Jewelry and accessories studio",
+    prefix: "jewelry",
+    brief: {
+      name: "Sample Arc & Stone",
+      description:
+        "Sample jewelry studio presenting rings, necklaces and custom accessory enquiries.",
+      industry: "Jewelry and accessories",
+      goal: "sales",
+      services: ["Rings", "Necklaces", "Custom enquiries"],
+      assets: {
+        logo: true,
+        photos: 10,
+        testimonials: 0,
+        prices: false,
+        team: false,
+      },
+    },
+    directions: [
+      [
+        "gem-monograph",
+        "gallery-monograph",
+        ["luxury", "minimal"],
+        ["macro", "piece", "material"],
+      ],
+      [
+        "atelier-ledger",
+        "quiet-authority",
+        ["refined", "heritage"],
+        ["craft", "piece", "workbench"],
+      ],
+      [
+        "object-gallery",
+        "fashion-edit",
+        ["editorial", "object"],
+        ["campaign", "detail", "collection"],
+      ],
+      [
+        "modern-case",
+        "grand-stay",
+        ["geometric", "catalogue"],
+        ["product", "case", "detail"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "catalogue",
+      "gallery",
+      "contact-form",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "retail-grocery",
+    subIndustry: "Local retail and grocery",
+    prefix: "retail",
+    brief: {
+      name: "Sample Market Common",
+      description:
+        "Sample local retailer presenting groceries, household goods and ordering enquiries.",
+      industry: "Retail and grocery",
+      goal: "sales",
+      services: ["Groceries", "Household goods", "Order enquiries"],
+      assets: {
+        logo: true,
+        photos: 9,
+        testimonials: 0,
+        prices: false,
+        team: false,
+      },
+    },
+    directions: [
+      [
+        "market-aisle",
+        "fresh-market",
+        ["local", "catalogue"],
+        ["aisle", "produce", "basket"],
+      ],
+      [
+        "weekly-board",
+        "neighbourhood-energy",
+        ["offer-led", "bold"],
+        ["weekly-selection", "product", "store"],
+      ],
+      [
+        "utility-shelf",
+        "precision-practice",
+        ["utility", "structured"],
+        ["category", "product", "pickup"],
+      ],
+      [
+        "community-store",
+        "civic-warmth",
+        ["community", "warm"],
+        ["storefront", "people", "goods"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "catalogue",
+      "contact-form",
+      "whatsapp",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "electronics-phone-stores",
+    subIndustry: "Electronics and phone store",
+    prefix: "electronics",
+    brief: {
+      name: "Sample Circuit House",
+      description:
+        "Sample electronics retailer presenting phones, accessories and product enquiries.",
+      industry: "Electronics and phone store",
+      goal: "sales",
+      services: ["Phones", "Accessories", "Product enquiries"],
+      assets: {
+        logo: true,
+        photos: 10,
+        testimonials: 0,
+        prices: false,
+        team: false,
+      },
+    },
+    directions: [
+      [
+        "device-signal",
+        "signal-product",
+        ["technology", "product"],
+        ["device", "feature", "accessory"],
+      ],
+      [
+        "spec-ledger",
+        "precision-practice",
+        ["technical", "comparison"],
+        ["specification", "device", "detail"],
+      ],
+      [
+        "launch-poster",
+        "neighbourhood-energy",
+        ["launch", "bold"],
+        ["hero-device", "offer", "store"],
+      ],
+      [
+        "dark-console",
+        "after-dark",
+        ["dark", "futurist"],
+        ["device", "interface", "accessory"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "catalogue",
+      "contact-form",
+      "whatsapp",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "real-estate",
+    subIndustry: "Property agency",
+    prefix: "realestate",
+    brief: {
+      name: "Sample Field & Key",
+      description:
+        "Sample property agency presenting homes, neighbourhoods and viewing enquiries.",
+      industry: "Real estate",
+      goal: "leads",
+      services: ["Property listings", "Viewing enquiries", "Area guidance"],
+      assets: {
+        logo: true,
+        photos: 12,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "property-editorial",
+        "quiet-authority",
+        ["editorial", "trusted"],
+        ["property", "interior", "agent"],
+      ],
+      [
+        "listing-grid",
+        "precision-practice",
+        ["listing", "structured"],
+        ["exterior", "interior", "location"],
+      ],
+      [
+        "architectural-film",
+        "gallery-monograph",
+        ["cinematic", "architecture"],
+        ["facade", "space", "detail"],
+      ],
+      [
+        "neighbourhood-guide",
+        "civic-warmth",
+        ["neighbourhood", "human"],
+        ["street", "home", "community"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "catalogue",
+      "gallery",
+      "contact-form",
+      "booking-request",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "construction-architecture",
+    subIndustry: "Architecture and construction practice",
+    prefix: "architecture",
+    brief: {
+      name: "Sample Datum Works",
+      description:
+        "Sample architecture and construction practice presenting projects and consultation services.",
+      industry: "Construction and architecture",
+      goal: "leads",
+      services: [
+        "Architecture",
+        "Construction planning",
+        "Project consultations",
+      ],
+      assets: {
+        logo: true,
+        photos: 12,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "project-monograph",
+        "gallery-monograph",
+        ["monograph", "architectural"],
+        ["project", "plan", "detail"],
+      ],
+      [
+        "datum-grid",
+        "precision-practice",
+        ["technical", "grid"],
+        ["drawing", "structure", "project"],
+      ],
+      [
+        "material-journal",
+        "handmade-modern",
+        ["material", "craft"],
+        ["material", "process", "site"],
+      ],
+      [
+        "civic-studio",
+        "civic-warmth",
+        ["civic", "contextual"],
+        ["building", "community", "team"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "gallery",
+      "contact-form",
+      "booking-request",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "cleaning-home-services",
+    subIndustry: "Cleaning and home services",
+    prefix: "cleaning",
+    brief: {
+      name: "Sample Clear Home Co",
+      description:
+        "Sample home-services business offering household cleaning and service enquiries.",
+      industry: "Cleaning and home services",
+      goal: "leads",
+      services: ["Home cleaning", "Deep cleaning", "Service enquiries"],
+      assets: {
+        logo: true,
+        photos: 6,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "service-first",
+        "trade-solid",
+        ["reliable", "service"],
+        ["team", "clean-space", "equipment"],
+      ],
+      [
+        "fresh-home",
+        "civic-warmth",
+        ["fresh", "friendly"],
+        ["home", "team", "result"],
+      ],
+      [
+        "checklist-grid",
+        "precision-practice",
+        ["checklist", "structured"],
+        ["process", "room", "equipment"],
+      ],
+      [
+        "bright-poster",
+        "neighbourhood-energy",
+        ["bright", "local"],
+        ["result", "home", "service"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "contact-form",
+      "booking-request",
+      "whatsapp",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "repairs-technical-services",
+    subIndustry: "Repairs and technical services",
+    prefix: "repairs",
+    brief: {
+      name: "Sample Fixpoint Technical",
+      description:
+        "Sample technical service offering diagnostics, repairs and quote requests.",
+      industry: "Repairs and technical services",
+      goal: "calls",
+      services: ["Diagnostics", "Repairs", "Quote requests"],
+      assets: {
+        logo: true,
+        photos: 7,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "diagnostic-console",
+        "precision-practice",
+        ["technical", "diagnostic"],
+        ["equipment", "repair", "technician"],
+      ],
+      [
+        "trade-callout",
+        "trade-solid",
+        ["solid", "call-first"],
+        ["technician", "tool", "result"],
+      ],
+      [
+        "repair-poster",
+        "neighbourhood-energy",
+        ["local", "bold"],
+        ["device", "service", "shop"],
+      ],
+      [
+        "workbench-journal",
+        "handmade-modern",
+        ["craft", "workbench"],
+        ["detail", "process", "tool"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "contact-form",
+      "whatsapp",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "consulting-professional-services",
+    subIndustry: "Consulting practice",
+    prefix: "consulting",
+    brief: {
+      name: "Sample Northfield Advisory",
+      description:
+        "Sample consulting practice presenting advisory services and consultation enquiries.",
+      industry: "Consulting and professional services",
+      goal: "leads",
+      services: ["Strategy advisory", "Operations consulting", "Consultations"],
+      assets: {
+        logo: true,
+        photos: 5,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "advisory-editorial",
+        "quiet-authority",
+        ["editorial", "authoritative"],
+        ["team", "workshop", "document"],
+      ],
+      [
+        "framework-grid",
+        "precision-practice",
+        ["framework", "structured"],
+        ["diagram", "session", "team"],
+      ],
+      [
+        "point-of-view",
+        "gallery-monograph",
+        ["thought-leadership", "minimal"],
+        ["portrait", "writing", "meeting"],
+      ],
+      [
+        "human-practice",
+        "civic-warmth",
+        ["human", "approachable"],
+        ["conversation", "team", "work"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "contact-form",
+      "booking-request",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "legal-accounting",
+    subIndustry: "Legal and accounting firm",
+    prefix: "legal",
+    brief: {
+      name: "Sample Hartwell Partners",
+      description:
+        "Sample professional firm presenting legal and accounting services and consultation enquiries.",
+      industry: "Legal and accounting firm",
+      goal: "leads",
+      services: ["Business advisory", "Compliance support", "Consultations"],
+      assets: {
+        logo: true,
+        photos: 4,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "chambers-editorial",
+        "quiet-authority",
+        ["restrained", "editorial"],
+        ["office", "team", "document"],
+      ],
+      [
+        "practice-index",
+        "precision-practice",
+        ["precise", "practice-led"],
+        ["consultation", "document", "team"],
+      ],
+      [
+        "heritage-rule",
+        "grand-stay",
+        ["heritage", "formal"],
+        ["architecture", "library", "meeting"],
+      ],
+      [
+        "clear-counsel",
+        "trade-solid",
+        ["clear", "approachable"],
+        ["conversation", "team", "workspace"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "contact-form",
+      "booking-request",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "creative-marketing-agencies",
+    subIndustry: "Creative and marketing agency",
+    prefix: "agency",
+    brief: {
+      name: "Sample Offset Studio",
+      description:
+        "Sample creative agency presenting brand, campaign and digital project services.",
+      industry: "Creative and marketing agency",
+      goal: "show-work",
+      services: ["Brand strategy", "Campaign design", "Digital experiences"],
+      assets: {
+        logo: true,
+        photos: 12,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "case-study-reel",
+        "gallery-monograph",
+        ["portfolio", "monograph"],
+        ["case-study", "campaign", "team"],
+      ],
+      [
+        "idea-poster",
+        "neighbourhood-energy",
+        ["poster", "expressive"],
+        ["campaign", "type", "process"],
+      ],
+      [
+        "system-studio",
+        "signal-product",
+        ["system", "digital"],
+        ["interface", "identity", "work"],
+      ],
+      [
+        "craft-office",
+        "handmade-modern",
+        ["craft", "studio"],
+        ["process", "workspace", "detail"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "gallery",
+      "contact-form",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "photography-videography",
+    subIndustry: "Photography and video studio",
+    prefix: "photo",
+    brief: {
+      name: "Sample Frame District",
+      description:
+        "Sample photography and video studio presenting portfolios and booking enquiries.",
+      industry: "Photography and videography",
+      goal: "show-work",
+      services: ["Photography", "Video production", "Booking enquiries"],
+      assets: {
+        logo: true,
+        photos: 16,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "full-frame",
+        "gallery-monograph",
+        ["cinematic", "portfolio"],
+        ["hero-image", "series", "portrait"],
+      ],
+      [
+        "contact-sheet",
+        "precision-practice",
+        ["contact-sheet", "grid"],
+        ["project", "frame", "detail"],
+      ],
+      [
+        "director-cut",
+        "after-dark",
+        ["film", "dark"],
+        ["scene", "behind-scenes", "frame"],
+      ],
+      [
+        "story-journal",
+        "handmade-modern",
+        ["story", "editorial"],
+        ["story", "people", "process"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "gallery",
+      "contact-form",
+      "booking-request",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "events-weddings",
+    subIndustry: "Events and wedding studio",
+    prefix: "events",
+    brief: {
+      name: "Sample Vow & Venue",
+      description:
+        "Sample event studio presenting wedding planning and celebration services.",
+      industry: "Events and wedding services",
+      goal: "leads",
+      services: ["Wedding planning", "Event styling", "Consultations"],
+      assets: {
+        logo: true,
+        photos: 14,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "ceremony-editorial",
+        "fashion-edit",
+        ["romantic", "editorial"],
+        ["ceremony", "detail", "couple"],
+      ],
+      [
+        "celebration-collage",
+        "sunday-table",
+        ["celebration", "collage"],
+        ["event", "detail", "people"],
+      ],
+      [
+        "planning-ledger",
+        "precision-practice",
+        ["planning", "structured"],
+        ["timeline", "venue", "team"],
+      ],
+      [
+        "evening-reveal",
+        "after-dark",
+        ["evening", "cinematic"],
+        ["reception", "lighting", "detail"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "gallery",
+      "contact-form",
+      "booking-request",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "fitness-wellness",
+    subIndustry: "Fitness and wellness studio",
+    prefix: "fitness",
+    brief: {
+      name: "Sample Grounded Motion",
+      description:
+        "Sample fitness and wellness studio presenting classes and membership enquiries.",
+      industry: "Fitness and wellness",
+      goal: "bookings",
+      services: ["Group classes", "Personal sessions", "Membership enquiries"],
+      assets: {
+        logo: true,
+        photos: 10,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "movement-poster",
+        "neighbourhood-energy",
+        ["movement", "bold"],
+        ["class", "movement", "coach"],
+      ],
+      [
+        "wellness-retreat",
+        "lush-retreat",
+        ["calm", "wellness"],
+        ["practice", "space", "detail"],
+      ],
+      [
+        "training-plan",
+        "precision-practice",
+        ["performance", "structured"],
+        ["exercise", "coach", "equipment"],
+      ],
+      [
+        "community-club",
+        "civic-warmth",
+        ["community", "friendly"],
+        ["group", "class", "studio"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "gallery",
+      "booking-request",
+      "contact-form",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "education-tutoring",
+    subIndustry: "Education and tutoring service",
+    prefix: "education",
+    brief: {
+      name: "Sample Open Desk Learning",
+      description:
+        "Sample tutoring service presenting programmes, subjects and learner enquiries.",
+      industry: "Education and tutoring",
+      goal: "leads",
+      services: ["Subject tutoring", "Study programmes", "Learner enquiries"],
+      assets: {
+        logo: true,
+        photos: 7,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "lesson-board",
+        "play-school",
+        ["friendly", "learning"],
+        ["lesson", "learner", "material"],
+      ],
+      [
+        "programme-index",
+        "precision-practice",
+        ["programme", "structured"],
+        ["class", "material", "tutor"],
+      ],
+      [
+        "curious-journal",
+        "handmade-modern",
+        ["curious", "editorial"],
+        ["learning", "project", "book"],
+      ],
+      [
+        "campus-community",
+        "civic-warmth",
+        ["community", "trust"],
+        ["students", "tutor", "space"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "contact-form",
+      "booking-request",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "clinics-health-professionals",
+    subIndustry: "Health professional practice",
+    prefix: "clinic",
+    brief: {
+      name: "Sample Clearpath Practice",
+      description:
+        "Sample health practice presenting professional services and appointment requests without unsupported claims.",
+      industry: "Clinic and health professional",
+      goal: "bookings",
+      services: [
+        "Consultations",
+        "Professional services",
+        "Appointment requests",
+      ],
+      assets: {
+        logo: true,
+        photos: 5,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "care-first",
+        "civic-warmth",
+        ["care", "clear"],
+        ["consultation", "space", "team"],
+      ],
+      [
+        "clinical-index",
+        "precision-practice",
+        ["clinical", "structured"],
+        ["service", "professional", "space"],
+      ],
+      [
+        "quiet-practice",
+        "quiet-authority",
+        ["quiet", "trusted"],
+        ["consultation", "detail", "office"],
+      ],
+      [
+        "wellbeing-journal",
+        "lush-retreat",
+        ["wellbeing", "calm"],
+        ["environment", "conversation", "detail"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "contact-form",
+      "booking-request",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "saas-technology",
+    subIndustry: "SaaS and technology product",
+    prefix: "saas",
+    brief: {
+      name: "Sample Relay Cloud",
+      description:
+        "Sample software product presenting workflow features and product-demo enquiries.",
+      industry: "SaaS and technology startup",
+      goal: "leads",
+      services: ["Workflow tools", "Team collaboration", "Product demos"],
+      assets: {
+        logo: true,
+        photos: 8,
+        testimonials: 0,
+        prices: false,
+        team: true,
+      },
+    },
+    directions: [
+      [
+        "product-signal",
+        "signal-product",
+        ["product", "conversion"],
+        ["interface", "workflow", "feature"],
+      ],
+      [
+        "technical-system",
+        "precision-practice",
+        ["technical", "system"],
+        ["diagram", "interface", "team"],
+      ],
+      [
+        "launch-field",
+        "neighbourhood-energy",
+        ["launch", "bold"],
+        ["product", "team", "interface"],
+      ],
+      [
+        "future-console",
+        "after-dark",
+        ["dark", "futurist"],
+        ["interface", "data", "workflow"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "contact-form",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+  {
+    industry: "creators-personal-brands",
+    subIndustry: "Creator and personal brand",
+    prefix: "creator",
+    brief: {
+      name: "Sample Avery North",
+      description:
+        "Sample creator portfolio presenting work, collaborations and audience contact paths.",
+      industry: "Creator and personal brand",
+      goal: "show-work",
+      services: ["Creative work", "Collaborations", "Speaking enquiries"],
+      assets: {
+        logo: true,
+        photos: 12,
+        testimonials: 0,
+        prices: false,
+        team: false,
+      },
+    },
+    directions: [
+      [
+        "creator-monograph",
+        "sunday-table",
+        ["personal", "monograph"],
+        ["portrait", "project", "story"],
+      ],
+      [
+        "feed-poster",
+        "neighbourhood-energy",
+        ["social", "bold"],
+        ["portrait", "content", "collaboration"],
+      ],
+      [
+        "editorial-profile",
+        "fashion-edit",
+        ["editorial", "profile"],
+        ["portrait", "feature", "work"],
+      ],
+      [
+        "maker-notebook",
+        "play-school",
+        ["maker", "journal"],
+        ["process", "project", "workspace"],
+      ],
+    ],
+    features: [
+      "multi-page",
+      "gallery",
+      "contact-form",
+      "seo",
+      "brand-preview",
+      "ai-personalization",
+      "scoped-ai-edit",
+      "publish",
+    ],
+  },
+];
+
+const CONFIGS: BenchmarkConfig[] = [
+  ...BENCHMARK_CONFIGS,
+  ...FULL_CATALOGUE_GROUPS.flatMap((group) =>
+    rows(
+      group.industry,
+      group.subIndustry,
+      group.prefix,
+      group.brief,
+      group.directions,
+      group.features,
+    ),
+  ),
+];
+const BENCHMARK_IDS = new Set(BENCHMARK_CONFIGS.map((config) => config.id));
+
 const buildTemplate = (config: BenchmarkConfig): WebsiteTemplate => {
   const direction = composeDirections(config.brief, {
     grammarIds: [config.grammarId, config.grammarId, config.grammarId],
@@ -364,7 +1535,7 @@ const buildTemplate = (config: BenchmarkConfig): WebsiteTemplate => {
   return websiteTemplateSchema.parse({
     templateId: config.id,
     templateVersion: "1.0.0",
-    status: "benchmark",
+    status: BENCHMARK_IDS.has(config.id) ? "benchmark" : "active",
     industry: config.industry,
     subIndustry: config.subIndustry,
     designDirection: config.direction,
@@ -538,15 +1709,18 @@ const buildTemplate = (config: BenchmarkConfig): WebsiteTemplate => {
   });
 };
 
-/** Release B checkpoint: five industries × four executable first-party template directions. */
+/** Release B catalogue: 25 industries × four executable first-party template directions. */
+export const PREMIUM_TEMPLATES_100 = Object.freeze(CONFIGS.map(buildTemplate));
+
+/** The first five industries remain the locked visual/engineering benchmark cohort. */
 export const PREMIUM_TEMPLATE_BENCHMARK_20 = Object.freeze(
-  CONFIGS.map(buildTemplate),
+  PREMIUM_TEMPLATES_100.filter((template) => template.status === "benchmark"),
 );
 
 export function premiumTemplateById(
   templateId: string,
 ): WebsiteTemplate | undefined {
-  return PREMIUM_TEMPLATE_BENCHMARK_20.find(
+  return PREMIUM_TEMPLATES_100.find(
     (template) => template.templateId === templateId,
   );
 }
