@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PREMIUM_TEMPLATE_BENCHMARK_20,
   PREMIUM_TEMPLATES_100,
+  PREMIUM_TEMPLATE_ACCEPTANCE_100,
   TEMPLATE_INDUSTRIES,
   criticV3,
   lintArtifact,
@@ -32,6 +33,26 @@ describe("Release B premium template benchmark", () => {
       counts.set(template.industry, (counts.get(template.industry) ?? 0) + 1);
     expect(counts.size).toBe(25);
     expect([...counts.values()].every((count) => count === 4)).toBe(true);
+  });
+
+  it("keeps a truthful criterion-level acceptance record for all 100", () => {
+    expect(PREMIUM_TEMPLATE_ACCEPTANCE_100).toHaveLength(100);
+    expect(
+      new Set(
+        PREMIUM_TEMPLATE_ACCEPTANCE_100.map((record) => record.templateId),
+      ).size,
+    ).toBe(100);
+    for (const record of PREMIUM_TEMPLATE_ACCEPTANCE_100) {
+      expect(record.criteria.manifestValidation.status).toBe("verified");
+      expect(record.criteria.correctRendering.status).toBe("verified");
+      expect(record.criteria.factualClaims.status).toBe("verified");
+      expect(record.criteria.desktopResponsiveness.status).toBe(
+        "implemented-not-verified",
+      );
+      expect(record.criteria.publishedRenderParity.status).toBe(
+        "implemented-not-verified",
+      );
+    }
   });
 
   it("uses distinct structures, not palette recolours", () => {

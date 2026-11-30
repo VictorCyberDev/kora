@@ -26,6 +26,7 @@ import {
   parseSiteSpecV3,
   personalizeWebsiteTemplate,
   PREMIUM_TEMPLATES_100,
+  PREMIUM_TEMPLATE_ACCEPTANCE_100,
   premiumTemplateById,
   type AnySiteSpec,
   type StructuredEdit,
@@ -745,6 +746,38 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
           ),
         ],
         templates: templates.map(templateSummary),
+      },
+    };
+  });
+
+  app.get("/api/templates/acceptance", (req) => {
+    requireUser(req);
+    const verified = PREMIUM_TEMPLATE_ACCEPTANCE_100.reduce(
+      (count, record) =>
+        count +
+        Object.values(record.criteria).filter(
+          (criterion) => criterion.status === "verified",
+        ).length,
+      0,
+    );
+    const total = PREMIUM_TEMPLATE_ACCEPTANCE_100.reduce(
+      (count, record) => count + Object.keys(record.criteria).length,
+      0,
+    );
+    return {
+      data: {
+        templates: PREMIUM_TEMPLATE_ACCEPTANCE_100,
+        summary: {
+          templateCount: PREMIUM_TEMPLATE_ACCEPTANCE_100.length,
+          verifiedCriteria: verified,
+          totalCriteria: total,
+          fullyAcceptedTemplates: PREMIUM_TEMPLATE_ACCEPTANCE_100.filter(
+            (record) =>
+              Object.values(record.criteria).every(
+                (criterion) => criterion.status === "verified",
+              ),
+          ).length,
+        },
       },
     };
   });

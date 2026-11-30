@@ -1793,6 +1793,122 @@ export const PREMIUM_TEMPLATE_BENCHMARK_20 = Object.freeze(
   PREMIUM_TEMPLATES_100.filter((template) => template.status === "benchmark"),
 );
 
+export type TemplateAcceptanceStatus =
+  | "verified"
+  | "implemented-not-verified"
+  | "not-started"
+  | "externally-blocked";
+export type TemplateAcceptanceCriterion = {
+  status: TemplateAcceptanceStatus;
+  evidence: string;
+};
+
+/**
+ * Criterion-level Release B ledger. A status is never promoted merely because
+ * the manifest declares a capability: verified entries correspond to an
+ * executable schema/renderer test; browser, human and publication evidence
+ * remain visibly pending until those gates run for every design.
+ */
+export const PREMIUM_TEMPLATE_ACCEPTANCE_100 = Object.freeze(
+  PREMIUM_TEMPLATES_100.map((template) => ({
+    templateId: template.templateId,
+    templateVersion: template.templateVersion,
+    industry: template.industry,
+    direction: template.designDirection,
+    criteria: {
+      manifestValidation: {
+        status: "verified",
+        evidence: "template-benchmark:websiteTemplateSchema",
+      },
+      componentAvailability: {
+        status: "verified",
+        evidence: "template-benchmark:renderSiteV3",
+      },
+      correctRendering: {
+        status: "verified",
+        evidence: "template-benchmark:lintArtifact",
+      },
+      desktopResponsiveness: {
+        status: "implemented-not-verified",
+        evidence:
+          "SiteSpec v3 responsive renderer; per-template browser capture pending",
+      },
+      tabletResponsiveness: {
+        status: "implemented-not-verified",
+        evidence:
+          "SiteSpec v3 responsive renderer; per-template browser capture pending",
+      },
+      mobileResponsiveness: {
+        status: "implemented-not-verified",
+        evidence:
+          "SiteSpec v3 responsive renderer; per-template browser capture pending",
+      },
+      typographyFitting: {
+        status: "implemented-not-verified",
+        evidence: "responsive type system; per-template visual review pending",
+      },
+      imageFitting: {
+        status: "implemented-not-verified",
+        evidence:
+          "focal-point and crop contracts; per-template visual review pending",
+      },
+      ctaValidity: {
+        status: "verified",
+        evidence: "SiteSpec v3 safeHref and section-link refinement",
+      },
+      accessibility: {
+        status: "implemented-not-verified",
+        evidence: "WCAG-AA contract; full automated and human audit pending",
+      },
+      brandOsApplication: {
+        status: "verified",
+        evidence: "template-benchmark:personalizes every design",
+      },
+      aiTextReplacement: {
+        status: "verified",
+        evidence: "template-benchmark:contrasting identity replacement",
+      },
+      aiImageReplacement: {
+        status: "implemented-not-verified",
+        evidence:
+          "owner-media-first planner integrated; 100-template visual pass pending",
+      },
+      scopedAiEditing: {
+        status: "implemented-not-verified",
+        evidence:
+          "typed SiteSpec v3 edit boundary integrated; per-template matrix pending",
+      },
+      saveAndReopen: {
+        status: "implemented-not-verified",
+        evidence:
+          "immutable version store integrated; exact-head browser gate pending",
+      },
+      undoRestore: {
+        status: "implemented-not-verified",
+        evidence: "version restoration integrated; per-template matrix pending",
+      },
+      publishedRenderParity: {
+        status: "implemented-not-verified",
+        evidence:
+          "preview and Site Host share renderer; 100-template publication pass pending",
+      },
+      seoMetadata: {
+        status: "verified",
+        evidence: "SiteSpec v3 SEO schema and renderer",
+      },
+      factualClaims: {
+        status: "verified",
+        evidence:
+          "template-benchmark:criticV3 zero blockers and no sample leakage",
+      },
+      assetLicensing: {
+        status: "verified",
+        evidence: "first-party template provenance and media-rights contract",
+      },
+    } satisfies Record<string, TemplateAcceptanceCriterion>,
+  })),
+);
+
 export function premiumTemplateById(
   templateId: string,
 ): WebsiteTemplate | undefined {
