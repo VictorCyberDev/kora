@@ -166,8 +166,7 @@ export function TemplateGallery() {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns:
-              "minmax(220px,2fr) repeat(3,minmax(140px,1fr))",
+            gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,180px),1fr))",
             gap: 12,
           }}
         >
