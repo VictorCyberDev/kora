@@ -45,6 +45,7 @@ run_demo() {
 echo "== A) build context with .git (HEAD $HEAD_SHA), no GIT_SHA"
 docker build -t kora:ctx .
 [ "$(docker run --rm kora:ctx id -u)" != "0" ] || fail "image runs as root"
+docker run --rm kora:ctx sh -c 'test -x "$KORA_FFMPEG_PATH" && "$KORA_FFMPEG_PATH" -hide_banner -version >/dev/null' || fail "ffmpeg unavailable in release image"
 run_demo kora:ctx "$HEAD_SHA" build-info
 
 echo "== B) GIT_SHA build argument wins over .git"

@@ -31,6 +31,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://kora:kora@localhost:5432/kora_test
+      KORA_FFMPEG_PATH: /usr/bin/ffmpeg
       NODE_ENV: test
       MONITOR_ENABLED: "false"
     steps:
@@ -106,6 +107,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://kora:kora@localhost:5432/kora_test
+      KORA_FFMPEG_PATH: /usr/bin/ffmpeg
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -122,6 +124,12 @@ jobs:
           pnpm --filter @kora/site-schema exec node --input-type=module -e "const m=await import('@kora/creative'); for (const k of ['contrast','ensureContrast','legibleOnAll']) { if(typeof m[k]!=='function') throw Error('site-schema cannot resolve '+k); }"
           node --input-type=module -e "const s=await import('./packages/site-schema/dist/src/index.js'); for (const k of ['planDirectionsV3','renderSiteV3','planDirections']) { if(typeof s[k]!=='function') throw Error('compiled site-schema missing '+k); }"
           node -e "const s=require('./packages/site-schema/dist/src/index.js'); for (const k of ['planDirectionsV3','renderSiteV3','planDirections']) { if(typeof s[k]!=='function') throw Error('compiled site-schema CJS bridge missing '+k); }"
+      - name: Install and verify the Motion Studio encoder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          test -x "$KORA_FFMPEG_PATH"
+          "$KORA_FFMPEG_PATH" -hide_banner -version
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
       - uses: actions/upload-artifact@v4
