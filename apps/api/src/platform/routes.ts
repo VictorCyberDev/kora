@@ -664,6 +664,48 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
     string,
     { userId: string; expires: number; files: Record<string, string> }
   >();
+  const templateRequestSchema = designBriefSchema.partial().extend({
+    creationMode: z
+      .enum(["quick-start", "ai-guided", "custom-creative", "expert-edit"])
+      .default("quick-start"),
+    instruction: z.string().trim().max(1000).optional(),
+  });
+  const prepareTemplate = async (
+    template: NonNullable<ReturnType<typeof premiumTemplateById>>,
+    site: NonNullable<Awaited<ReturnType<PlatformStore["getSite"]>>>,
+    body: z.infer<typeof templateRequestSchema>,
+  ) => {
+    const brief = designBriefSchema.parse({
+      ...body,
+      name: body.name ?? site.name,
+      description: body.description ?? site.description,
+      industry: body.industry ?? template.subIndustry,
+    });
+    let spec = personalizeWebsiteTemplate(
+      template,
+      brief,
+      await ownerPlan(site.id, site.orgId, brief.industry),
+    );
+    spec = await applyApprovedBrand(site.id, spec);
+    const instruction =
+      body.instruction ??
+      (body.creationMode === "custom-creative" ? body.feel : undefined);
+    if (
+      instruction &&
+      (body.creationMode === "ai-guided" ||
+        body.creationMode === "custom-creative")
+    ) {
+      const edited = await author.edit(spec, { instruction });
+      if (edited.spec.version !== 3)
+        throw new HttpError(
+          422,
+          "template_edit_rejected",
+          "The requested template edit did not produce an editable SiteSpec v3 project.",
+        );
+      spec = edited.spec;
+    }
+    return { spec, creationMode: body.creationMode };
+  };
 
   app.get("/api/templates", (req) => {
     requireUser(req);
@@ -738,19 +780,12 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
     await entitled(site.orgId, "canGenerate");
     const template = premiumTemplateById(templateId);
     if (!template) throw notFound();
-    const input = briefSchema.partial().parse(req.body ?? {});
-    const brief = briefSchema.parse({
-      ...input,
-      name: input.name ?? site.name,
-      description: input.description ?? site.description,
-      industry: input.industry ?? template.subIndustry,
-    });
-    let spec = personalizeWebsiteTemplate(
+    const prepared = await prepareTemplate(
       template,
-      brief,
-      await ownerPlan(site.id, site.orgId, brief.industry),
+      site,
+      templateRequestSchema.parse(req.body ?? {}),
     );
-    spec = await applyApprovedBrand(site.id, spec);
+    const spec = prepared.spec;
     const token = randomBytes(16).toString("hex");
     for (const [key, held] of templatePreviews)
       if (held.expires < Date.now()) templatePreviews.delete(key);
@@ -767,6 +802,7 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
         previewUrl: `/api/template-previews/${token}/`,
         brandOsVersion: spec.brand.osVersion,
         deterministic: true,
+        creationMode: prepared.creationMode,
       },
     };
   });
@@ -799,19 +835,12 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
     await entitled(site.orgId, "canGenerate");
     const template = premiumTemplateById(templateId);
     if (!template) throw notFound();
-    const input = briefSchema.partial().parse(req.body ?? {});
-    const brief = briefSchema.parse({
-      ...input,
-      name: input.name ?? site.name,
-      description: input.description ?? site.description,
-      industry: input.industry ?? template.subIndustry,
-    });
-    let spec = personalizeWebsiteTemplate(
+    const prepared = await prepareTemplate(
       template,
-      brief,
-      await ownerPlan(site.id, site.orgId, brief.industry),
+      site,
+      templateRequestSchema.parse(req.body ?? {}),
     );
-    spec = await applyApprovedBrand(site.id, spec);
+    const spec = prepared.spec;
     const previous = (await platform.listVersions(site.id))[0];
     const version = await buildVersion(
       site,
@@ -836,6 +865,7 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
       source: "DETERMINISTIC",
       templateId: template.templateId,
       templateVersion: template.templateVersion,
+      creationMode: prepared.creationMode,
     });
     await platform.audit({
       orgId: site.orgId,
@@ -847,10 +877,15 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
       metadata: {
         templateId: template.templateId,
         templateVersion: template.templateVersion,
+        creationMode: prepared.creationMode,
       },
     });
     return reply.code(201).send({
-      data: { version, template: templateSummary(template) },
+      data: {
+        version,
+        template: templateSummary(template),
+        creationMode: prepared.creationMode,
+      },
     });
   });
 

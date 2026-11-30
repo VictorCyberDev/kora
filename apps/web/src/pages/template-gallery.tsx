@@ -21,6 +21,8 @@ export function TemplateGallery() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<J | null>(null);
+  const [creationMode, setCreationMode] = useState("quick-start");
+  const [instruction, setInstruction] = useState("");
   const templates: J[] = gallery.data?.templates ?? [];
   const styles = useMemo(
     () => [...new Set(templates.flatMap((template) => template.tags))].sort(),
@@ -50,7 +52,10 @@ export function TemplateGallery() {
       const result = await api(
         "POST",
         `/api/sites/${id}/templates/${template.templateId}/preview`,
-        {},
+        {
+          creationMode,
+          ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
+        },
       );
       setPreview({
         url: result.previewUrl,
@@ -71,7 +76,10 @@ export function TemplateGallery() {
       const result = await api(
         "POST",
         `/api/sites/${id}/templates/${template.templateId}/apply`,
-        {},
+        {
+          creationMode,
+          ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
+        },
       );
       setSaved(result);
     } catch (reason) {
@@ -139,6 +147,37 @@ export function TemplateGallery() {
                 </option>
               ))}
             </select>
+          </label>
+        </div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,260px),1fr))",
+            gap: 12,
+          }}
+        >
+          <label>
+            <span className="small muted">Creation mode</span>
+            <select
+              value={creationMode}
+              onChange={(event) => setCreationMode(event.target.value)}
+            >
+              <option value="quick-start">Quick Start</option>
+              <option value="ai-guided">AI Guided</option>
+              <option value="custom-creative">Custom Creative</option>
+              <option value="expert-edit">Expert Edit</option>
+            </select>
+          </label>
+          <label>
+            <span className="small muted">Direction request (optional)</span>
+            <input
+              value={instruction}
+              onChange={(event) => setInstruction(event.target.value)}
+              disabled={
+                creationMode === "quick-start" || creationMode === "expert-edit"
+              }
+              placeholder="Make the hero more luxurious, calmer or bolder"
+            />
           </label>
         </div>
       </header>

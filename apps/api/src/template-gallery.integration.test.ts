@@ -67,6 +67,8 @@ d("premium website template gallery", () => {
       {
         cookie: owner.cookie,
         body: {
+          creationMode: "ai-guided",
+          instruction: "Make it more premium",
           services: ["Celebration cakes", "Dessert boxes"],
           whatsapp: "+2348012345678",
         },
@@ -74,6 +76,7 @@ d("premium website template gallery", () => {
     );
     expect(preview.status).toBe(200);
     expect(preview.json.data.deterministic).toBe(true);
+    expect(preview.json.data.creationMode).toBe("ai-guided");
     expect(preview.json.data.brandOsVersion).toBeGreaterThanOrEqual(1);
     const branded = await fetch(`${h.base}${preview.json.data.previewUrl}`, {
       headers: { cookie: owner.cookie },
@@ -89,6 +92,7 @@ d("premium website template gallery", () => {
       {
         cookie: owner.cookie,
         body: {
+          creationMode: "expert-edit",
           services: ["Celebration cakes", "Dessert boxes"],
           whatsapp: "+2348012345678",
         },
@@ -96,6 +100,7 @@ d("premium website template gallery", () => {
     );
     expect(applied.status).toBe(201);
     expect(applied.json.data.template.templateId).toBe(template.templateId);
+    expect(applied.json.data.creationMode).toBe("expert-edit");
 
     const stored = await h.call(
       "GET",
