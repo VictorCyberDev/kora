@@ -141,6 +141,43 @@ export const websiteTemplateSchema = z
         ]),
       )
       .min(4),
+    creativeStyleContract: z.object({
+      contractId: z
+        .string()
+        .regex(/^launch-kit:krev-[a-z0-9-]+@\d+\.\d+\.\d+$/),
+      brandSource: z.literal("approved-brand-os"),
+      paletteSource: z.literal("approved-brand-os"),
+      composition: z.string().min(2).max(40),
+      typeVoice: z.string().min(2).max(40),
+      signatureMotif: z.string().min(2).max(40),
+      imageTreatment: z.string().min(2).max(40),
+      motion: z.object({
+        intensity: z.string().min(2).max(40),
+        character: z.string().min(2).max(40),
+        transitionFamily: z.enum(["cut", "fade", "wipe", "slide", "zoom"]),
+        safeArea: z.literal("platform-aware"),
+      }),
+      assetPatterns: z
+        .array(
+          z.object({
+            assetType: z.enum([
+              "social-profile",
+              "flyer",
+              "poster",
+              "instagram-post",
+              "carousel",
+              "motion-scenes",
+              "campaign-graphics",
+              "cta-layout",
+              "email-branding",
+              "product-service-card",
+            ]),
+            compositionRole: z.string().min(2).max(80),
+            editable: z.literal(true),
+          }),
+        )
+        .length(10),
+    }),
     aiAdaptationRules: z.object({
       deterministicFactsFirst: z.literal(true),
       preserveLayoutFamily: z.literal(true),

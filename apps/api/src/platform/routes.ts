@@ -612,6 +612,7 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
       template.baseSpec.design.palette.accent,
     ],
     supportedFeatures: template.supportedFeatures,
+    creativeStyleContract: template.creativeStyleContract,
     previewAssets: template.previewAssets,
     licenseProvenance: template.licenseProvenance,
   });

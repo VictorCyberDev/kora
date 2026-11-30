@@ -1651,6 +1651,82 @@ const buildTemplate = (config: BenchmarkConfig): WebsiteTemplate => {
       (section) => `site-v3/${section}`,
     ),
     supportedFeatures: config.features,
+    creativeStyleContract: {
+      contractId: `launch-kit:${config.id}@1.0.0`,
+      brandSource: "approved-brand-os",
+      paletteSource: "approved-brand-os",
+      composition: spec.design.genome.compositionMode,
+      typeVoice: spec.design.genome.typeVoice,
+      signatureMotif: spec.design.genome.signatureMotif,
+      imageTreatment: spec.design.genome.imageCrop,
+      motion: {
+        intensity: spec.design.genome.motionIntensity,
+        character: spec.design.genome.motionCharacter,
+        transitionFamily:
+          spec.design.genome.motionCharacter === "fade"
+            ? "fade"
+            : spec.design.genome.motionCharacter === "snap"
+              ? "cut"
+              : spec.design.genome.motionCharacter === "float"
+                ? "zoom"
+                : spec.design.genome.motionCharacter === "draw"
+                  ? "wipe"
+                  : "slide",
+        safeArea: "platform-aware",
+      },
+      assetPatterns: [
+        {
+          assetType: "social-profile",
+          compositionRole: "recognition-first brand crop",
+          editable: true,
+        },
+        {
+          assetType: "flyer",
+          compositionRole: "offer hierarchy with one primary action",
+          editable: true,
+        },
+        {
+          assetType: "poster",
+          compositionRole: "headline-led vertical statement",
+          editable: true,
+        },
+        {
+          assetType: "instagram-post",
+          compositionRole: "square campaign key visual",
+          editable: true,
+        },
+        {
+          assetType: "carousel",
+          compositionRole: "sequenced story and action cards",
+          editable: true,
+        },
+        {
+          assetType: "motion-scenes",
+          compositionRole: "opening, proof, offer and closing scenes",
+          editable: true,
+        },
+        {
+          assetType: "campaign-graphics",
+          compositionRole: "coordinated channel adaptations",
+          editable: true,
+        },
+        {
+          assetType: "cta-layout",
+          compositionRole: "conversion-focused closing composition",
+          editable: true,
+        },
+        {
+          assetType: "email-branding",
+          compositionRole: "header, content and action system",
+          editable: true,
+        },
+        {
+          assetType: "product-service-card",
+          compositionRole: "repeatable catalogue module",
+          editable: true,
+        },
+      ],
+    },
     aiAdaptationRules: {
       deterministicFactsFirst: true,
       preserveLayoutFamily: true,

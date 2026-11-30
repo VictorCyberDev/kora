@@ -72,6 +72,17 @@ describe("Release B premium template benchmark", () => {
       });
       expect(template.aiAdaptationRules.deterministicFactsFirst).toBe(true);
       expect(template.aiAdaptationRules.scopedSectionEdits).toBe(true);
+      expect(template.creativeStyleContract.contractId).toBe(
+        `launch-kit:${template.templateId}@${template.templateVersion}`,
+      );
+      expect(template.creativeStyleContract.assetPatterns).toHaveLength(10);
+      expect(
+        new Set(
+          template.creativeStyleContract.assetPatterns.map(
+            (pattern) => pattern.assetType,
+          ),
+        ).size,
+      ).toBe(10);
     }
   });
 
