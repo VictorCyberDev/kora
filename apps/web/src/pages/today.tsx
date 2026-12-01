@@ -157,6 +157,7 @@ export function TodayPage() {
       presence: "presence",
       health: "../operations",
       calendar: "calendar",
+      templates: "templates",
     };
     if (to && map[to])
       nav(

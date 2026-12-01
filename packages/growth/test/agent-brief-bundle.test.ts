@@ -123,6 +123,21 @@ describe("marketing agent", () => {
       ),
     ).toBe(true);
   });
+  it("sends a branded but unpublished business to the template gallery", () => {
+    const graph = buildPresenceGraph({
+      ...pin,
+      site: { ...pin.site, published: false },
+    });
+    const recommendation = recommend(base({ graph })).find(
+      (item) => item.rule === "website_not_published",
+    );
+    expect(recommendation).toMatchObject({
+      confidence: "high",
+      koraCanExecute: false,
+      action: { type: "open", to: "templates" },
+    });
+    expect(recommendation?.evidence[0]?.source).toBe("Presence");
+  });
   it("flags an ended offer, and does not promote an ended or recently promoted one", () => {
     const rs = recommend(
       base({

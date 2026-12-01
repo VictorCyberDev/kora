@@ -32,7 +32,13 @@ export type AgentAction =
   | { type: "create_brand_kit" }
   | {
       type: "open";
-      to: "customers" | "channels" | "presence" | "health" | "calendar";
+      to:
+        | "customers"
+        | "channels"
+        | "presence"
+        | "health"
+        | "calendar"
+        | "templates";
     };
 
 export interface Recommendation {
@@ -184,6 +190,30 @@ export function recommend(i: AgentInputs): Recommendation[] {
         koraCanExecute: true,
         policyFor: "create_brand_kit",
         priority: 80,
+      }),
+    );
+
+  if (!g.distribution.website.published)
+    out.push(
+      rec({
+        key: "foundation:website",
+        rule: "website_not_published",
+        observation: "Your business does not have a published website yet.",
+        evidence: [
+          {
+            label: "Published website",
+            value: "not found",
+            source: "Presence",
+          },
+        ],
+        hypothesis:
+          "A branded website with a clear enquiry path gives campaigns one consistent place to send interested customers.",
+        action: { type: "open", to: "templates" },
+        objective: "build_foundation",
+        confidence: "high",
+        koraCanExecute: false,
+        policyFor: "refresh_report",
+        priority: i.hasBrandKit ? 88 : 65,
       }),
     );
 
