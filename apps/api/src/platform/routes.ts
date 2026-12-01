@@ -807,9 +807,16 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
         "Approve a BrandOS before creating coordinated launch assets.",
       );
     const facts = designBriefSchema.partial().parse(req.body ?? {});
+    const description = facts.description?.trim() || site.description.trim();
+    if (!description)
+      throw new HttpError(
+        422,
+        "business_description_missing",
+        "Add a verified business description before creating launch assets.",
+      );
     const kit = materializeTemplateLaunchKit(template, {
       name: facts.name ?? site.name,
-      description: facts.description ?? site.description,
+      description,
       services: facts.services ?? [],
       ...(facts.whatsapp ? { whatsapp: facts.whatsapp } : {}),
       ...(facts.phone ? { phone: facts.phone } : {}),
