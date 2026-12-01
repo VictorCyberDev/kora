@@ -5,6 +5,7 @@ import {
   PREMIUM_TEMPLATE_ACCEPTANCE_100,
   TEMPLATE_INDUSTRIES,
   criticV3,
+  editPagesV3,
   lintArtifact,
   parseSiteSpecV3,
   personalizeWebsiteTemplate,
@@ -168,5 +169,35 @@ describe("Release B premium template benchmark", () => {
         ).toEqual([]);
         expect(lintArtifact(renderSiteV3(spec))).toEqual([]);
       }
+  });
+
+  it("keeps a structured section edit scoped for every template", () => {
+    for (const template of PREMIUM_TEMPLATES_100) {
+      const before = personalizeWebsiteTemplate(template, {
+        name: "Meridian Bakes",
+        description:
+          "Meridian Bakes makes celebration cakes and dessert boxes for customer orders.",
+        industry: template.subIndustry,
+        goal: "sales",
+        services: ["Celebration cakes", "Dessert boxes"],
+        whatsapp: "+2348012345678",
+      });
+      const home = before.pages.find((page) => page.slug === "home")!;
+      expect(home.sections.length, template.templateId).toBeGreaterThan(1);
+      const next = editPagesV3(before, {
+        kind: "move-section",
+        slug: "home",
+        from: 0,
+        to: 1,
+      });
+      expect(next.pages[0]!.sections[0]).toEqual(home.sections[1]);
+      expect(next.pages[0]!.sections[1]).toEqual(home.sections[0]);
+      expect(next.pages.slice(1), template.templateId).toEqual(
+        before.pages.slice(1),
+      );
+      expect(next.business, template.templateId).toEqual(before.business);
+      expect(next.design, template.templateId).toEqual(before.design);
+      expect(parseSiteSpecV3(next), template.templateId).toEqual(next);
+    }
   });
 });

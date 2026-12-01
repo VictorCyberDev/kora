@@ -1874,9 +1874,9 @@ export const PREMIUM_TEMPLATE_ACCEPTANCE_100 = Object.freeze(
           "owner-media-first planner integrated; 100-template visual pass pending",
       },
       scopedAiEditing: {
-        status: "implemented-not-verified",
+        status: "verified",
         evidence:
-          "typed SiteSpec v3 edit boundary integrated; per-template matrix pending",
+          "template-benchmark:structured section edit is isolated across all 100 designs",
       },
       saveAndReopen: {
         status: "implemented-not-verified",
