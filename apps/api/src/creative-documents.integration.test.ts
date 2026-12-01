@@ -141,6 +141,17 @@ suite("M3/M4 real authenticated creative document lifecycle", () => {
     );
     expect(logo.status).toBe(201);
     const logoId = logo.json.data.id;
+    const proof = await fetch(
+      h.base +
+        `/api/sites/${site.id}/creative-documents/${logoId}/logo-proof-sheet`,
+      { headers: { cookie: owner.cookie } },
+    );
+    expect(proof.status).toBe(200);
+    expect(proof.headers.get("content-type")).toContain("image/svg+xml");
+    expect(proof.headers.get("content-disposition")).toContain(
+      "krevstudio-logo-proof-sheet.svg",
+    );
+    expect(await proof.text()).toContain("SMALL-SIZE CHECK");
     const activationBefore = await h.call(
       "POST",
       `/api/sites/${site.id}/creative-documents/${logoId}/activate-logo`,

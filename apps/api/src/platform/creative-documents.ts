@@ -874,7 +874,10 @@ const esc = (s: string) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-export function renderSlideSvg(slide: z.infer<typeof slideSchema>): string {
+export function renderSlideSvg(
+  slide: z.infer<typeof slideSchema>,
+  options: { transparentBackground?: boolean } = {},
+): string {
   const safe = slideSchema.parse(slide);
   const contents = safe.layers
     .map((layer) => {
@@ -929,5 +932,73 @@ export function renderSlideSvg(slide: z.infer<typeof slideSchema>): string {
       return `<text ${attributes} font-family="${layer.fontFamily}" font-size="${layer.fontSize}" font-weight="${layer.weight}" text-anchor="${anchor}" fill="${layer.fill}">${lines}</text>`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${safe.width} ${safe.height}" width="${safe.width}" height="${safe.height}" role="img"><rect width="100%" height="100%" fill="${safe.background}"/>${contents}</svg>`;
+  const background = options.transparentBackground
+    ? ""
+    : `<rect width="100%" height="100%" fill="${safe.background}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${safe.width} ${safe.height}" width="${safe.width}" height="${safe.height}" role="img">${background}${contents}</svg>`;
+}
+
+/**
+ * Portable vector proof sheet for an editable logo source. It includes the
+ * approved colour artwork, one-colour applications, reverse use and real
+ * 32/64/128px size checks. It is evidence for owner review, not trademark
+ * clearance or a claim that a human designer approved the mark.
+ */
+export function renderLogoProofSheetSvg(input: CreativeDocument): string {
+  const source = creativeDocumentSchema.parse(input);
+  if (source.kind !== "logo")
+    throw new Error("A logo proof sheet requires a logo document.");
+  const base = source.slides[0]!;
+  const recolor = (fill: string) => ({
+    ...structuredClone(base),
+    background: "#FFFFFF",
+    layers: base.layers.map((layer) => ({
+      ...structuredClone(layer),
+      fill,
+      ...(layer.type === "path" ? { stroke: fill } : {}),
+    })),
+  });
+  const data = (slide: z.infer<typeof slideSchema>) =>
+    `data:image/svg+xml;base64,${Buffer.from(
+      renderSlideSvg(slide, { transparentBackground: true }),
+    ).toString("base64")}`;
+  const colour = data(base);
+  const mono = data(recolor("#111111"));
+  const reverse = data(recolor("#FFFFFF"));
+  const title = esc(source.title);
+  const image = (
+    href: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ) =>
+    `<image href="${href}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1120" width="1600" height="1120" role="img" aria-labelledby="title description">
+  <title id="title">${title} logo proof sheet</title>
+  <desc id="description">Colour, monochrome, reverse and small-size logo applications for owner review.</desc>
+  <rect width="1600" height="1120" fill="#F4F0E8"/>
+  <text x="80" y="92" font-family="sans-serif" font-size="24" font-weight="700" fill="#111111">KREVSTUDIO · LOGO PROOF SHEET</text>
+  <text x="80" y="154" font-family="serif" font-size="54" font-weight="700" fill="#111111">${title}</text>
+  <text x="80" y="198" font-family="sans-serif" font-size="18" fill="#514D55">Vector applications · BrandOS version ${source.brandVersion} · owner review required</text>
+  <rect x="80" y="246" width="680" height="360" rx="24" fill="#FFFFFF"/>
+  <text x="112" y="292" font-family="sans-serif" font-size="18" font-weight="700" fill="#111111">PRIMARY COLOUR</text>
+  ${image(colour, 160, 316, 520, 240)}
+  <rect x="840" y="246" width="680" height="360" rx="24" fill="#111111"/>
+  <text x="872" y="292" font-family="sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">REVERSE</text>
+  ${image(reverse, 920, 316, 520, 240)}
+  <rect x="80" y="646" width="680" height="300" rx="24" fill="#FFFFFF"/>
+  <text x="112" y="692" font-family="sans-serif" font-size="18" font-weight="700" fill="#111111">ONE COLOUR</text>
+  ${image(mono, 190, 710, 460, 190)}
+  <rect x="840" y="646" width="680" height="300" rx="24" fill="#FFFFFF"/>
+  <text x="872" y="692" font-family="sans-serif" font-size="18" font-weight="700" fill="#111111">SMALL-SIZE CHECK</text>
+  ${image(colour, 910, 778, 32, 32)}
+  ${image(colour, 1045, 746, 64, 64)}
+  ${image(colour, 1215, 714, 128, 128)}
+  <text x="910" y="860" font-family="sans-serif" font-size="15" fill="#514D55">32 px</text>
+  <text x="1045" y="860" font-family="sans-serif" font-size="15" fill="#514D55">64 px</text>
+  <text x="1215" y="860" font-family="sans-serif" font-size="15" fill="#514D55">128 px</text>
+  <line x1="80" y1="1010" x2="1520" y2="1010" stroke="#C8C0B7"/>
+  <text x="80" y="1054" font-family="sans-serif" font-size="16" fill="#514D55">Check legibility, spacing and reproduction before approval. This proof does not provide trademark clearance.</text>
+  </svg>`;
 }

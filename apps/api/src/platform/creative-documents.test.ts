@@ -3,6 +3,7 @@ import {
   buildCreativeDocument,
   creativeDocumentSchema,
   renderSlideSvg,
+  renderLogoProofSheetSvg,
 } from "./creative-documents.js";
 const brand = {
   version: 3,
@@ -286,6 +287,25 @@ describe("Krevstudio editable documents", () => {
       return paths.map((layer) => layer.d).join(" ");
     });
     expect(new Set(designs).size).toBe(3);
+  });
+  it("exports a truthful vector logo proof sheet with production-size checks", () => {
+    const logo = buildCreativeDocument(
+      {
+        kind: "logo",
+        title: "Meridian Bakes identity",
+        headline: "Meridian Bakes",
+        logoForm: "combination",
+      },
+      brand,
+    );
+    const proof = renderLogoProofSheetSvg(logo);
+    expect(proof).toContain("LOGO PROOF SHEET");
+    expect(proof).toContain("PRIMARY COLOUR");
+    expect(proof).toContain("REVERSE");
+    expect(proof).toContain("ONE COLOUR");
+    expect(proof).toContain("32 px");
+    expect(proof).toContain("trademark clearance");
+    expect(proof).not.toContain("<script");
   });
   it("gives different businesses distinct deterministic logo compositions", () => {
     const create = (

@@ -1235,13 +1235,22 @@ export function KrevCreativeStudio() {
                       Export JPG
                     </button>
                     {source.kind === "logo" && (
-                      <button
-                        className="btn sm ghost"
-                        type="button"
-                        onClick={() => void exportPng("png", true)}
-                      >
-                        Transparent PNG
-                      </button>
+                      <>
+                        <button
+                          className="btn sm ghost"
+                          type="button"
+                          onClick={() => void exportPng("png", true)}
+                        >
+                          Transparent PNG
+                        </button>
+                        <a
+                          className="btn sm ghost"
+                          href={`/api/sites/${id}/creative-documents/${documentId}/logo-proof-sheet`}
+                          download
+                        >
+                          Export logo proof sheet
+                        </a>
+                      </>
                     )}
                     <a
                       className="btn sm ghost"
