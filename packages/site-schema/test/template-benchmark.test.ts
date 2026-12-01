@@ -98,6 +98,15 @@ describe("Release B premium template benchmark", () => {
         `launch-kit:${template.templateId}@${template.templateVersion}`,
       );
       expect(template.creativeStyleContract.assetPatterns).toHaveLength(10);
+      expect(template.baseSpec.meta.appliedDesignRules).toContain(
+        "single-signature-moment",
+      );
+      expect(template.baseSpec.meta.appliedDesignRules).toContain(
+        "resilient-user-content",
+      );
+      expect(template.baseSpec.design.genome.motionIntensity).not.toBe(
+        "expressive",
+      );
       expect(
         new Set(
           template.creativeStyleContract.assetPatterns.map(
