@@ -103,6 +103,19 @@ test("owner previews, saves and applies a premium template with BrandOS", async 
     );
     expect(selected.favorite).toBe(true);
     expect(selected.viewCount).toBeGreaterThan(0);
+
+    await page.goto("/app");
+    await expect(
+      page.getByText("Stage 2 of 5 · Brand established"),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.getByRole("link", { name: "Preview templates with my brand" }),
+    ).toHaveAttribute("href", `/app/sites/${siteId}/templates`);
+    await page.screenshot({
+      path: "test-results/template-gallery/progressive-dashboard.png",
+      fullPage: true,
+      animations: "disabled",
+    });
   } finally {
     await context.close();
   }
