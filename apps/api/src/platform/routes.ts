@@ -25,6 +25,7 @@ import {
   paletteFromColorway,
   parseSiteSpecV3,
   personalizeWebsiteTemplate,
+  materializeTemplateLaunchKit,
   PREMIUM_TEMPLATES_100,
   PREMIUM_TEMPLATE_ACCEPTANCE_100,
   premiumTemplateById,
@@ -789,6 +790,38 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
     );
     if (!template) throw notFound();
     return { data: templateSummary(template) };
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/launch-kit", async (req) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id, "MEMBER");
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const approvedBrand = await brandOs.latest(site.id);
+    if (!approvedBrand)
+      throw new HttpError(
+        409,
+        "brand_missing",
+        "Approve a BrandOS before creating coordinated launch assets.",
+      );
+    const facts = designBriefSchema.partial().parse(req.body ?? {});
+    const kit = materializeTemplateLaunchKit(template, {
+      name: facts.name ?? site.name,
+      description: facts.description ?? site.description,
+      services: facts.services ?? [],
+      ...(facts.whatsapp ? { whatsapp: facts.whatsapp } : {}),
+      ...(facts.phone ? { phone: facts.phone } : {}),
+      ...(facts.email ? { email: facts.email } : {}),
+    });
+    return {
+      data: {
+        ...kit,
+        brandOsVersion: approvedBrand.version,
+        brandOsHash: approvedBrand.hash,
+      },
+    };
   });
 
   app.get("/api/sites/:id/templates/state", async (req) => {

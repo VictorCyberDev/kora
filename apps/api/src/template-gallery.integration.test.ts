@@ -112,6 +112,24 @@ d("premium website template gallery", () => {
     expect(brandedHtml).toContain("Meridian Bakes");
     expect(brandedHtml).not.toContain("Sample ");
 
+    const launchKit = await h.call(
+      "POST",
+      `/api/sites/${site.id}/templates/${template.templateId}/launch-kit`,
+      {
+        cookie: owner.cookie,
+        body: {
+          description:
+            "Meridian Bakes makes celebration cakes and dessert boxes for customer orders.",
+          services: ["Celebration cakes", "Dessert boxes"],
+          whatsapp: "+2348012345678",
+        },
+      },
+    );
+    expect(launchKit.status).toBe(200);
+    expect(launchKit.json.data.assets).toHaveLength(10);
+    expect(launchKit.json.data.brandOsVersion).toBeGreaterThanOrEqual(1);
+    expect(JSON.stringify(launchKit.json.data)).not.toContain("Sample ");
+
     const applied = await h.call(
       "POST",
       `/api/sites/${site.id}/templates/${template.templateId}/apply`,

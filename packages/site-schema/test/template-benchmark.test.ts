@@ -7,6 +7,7 @@ import {
   criticV3,
   editPagesV3,
   lintArtifact,
+  materializeTemplateLaunchKit,
   parseSiteSpecV3,
   personalizeWebsiteTemplate,
   renderSiteV3,
@@ -207,6 +208,34 @@ describe("Release B premium template benchmark", () => {
       expect(next.business, template.templateId).toEqual(before.business);
       expect(next.design, template.templateId).toEqual(before.design);
       expect(parseSiteSpecV3(next), template.templateId).toEqual(next);
+    }
+  });
+
+  it("materializes ten factual cross-channel briefs for all 100 launch kits", () => {
+    for (const template of PREMIUM_TEMPLATES_100) {
+      const kit = materializeTemplateLaunchKit(template, {
+        name: "Meridian Bakes",
+        description:
+          "Meridian Bakes makes celebration cakes and dessert boxes for customer orders.",
+        services: ["Celebration cakes", "Dessert boxes"],
+        whatsapp: "+2348012345678",
+      });
+      expect(kit.assets, template.templateId).toHaveLength(10);
+      expect(
+        new Set(kit.assets.map((asset) => asset.assetType)).size,
+        template.templateId,
+      ).toBe(10);
+      expect(kit.styleContractId).toBe(
+        template.creativeStyleContract.contractId,
+      );
+      expect(JSON.stringify(kit), template.templateId).not.toContain("Sample ");
+      expect(
+        kit.assets.every(
+          (asset) =>
+            asset.brandSource === "approved-brand-os" &&
+            asset.factualSources.length >= 2,
+        ),
+      ).toBe(true);
     }
   });
 });
