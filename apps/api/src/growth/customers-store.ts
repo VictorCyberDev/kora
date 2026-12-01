@@ -87,21 +87,24 @@ export class CustomersStore {
    * Creates a lead for an inbound enquiry, once. A repeat of the same (source, sourceRef) returns the existing lead
    * with `created: false`, which is what makes retried form posts and replayed webhooks harmless.
    */
-  async ingest(i: {
-    siteId: string;
-    orgId: string;
-    source: LeadSource;
-    sourceRef: string;
-    name: string;
-    phone?: string | undefined;
-    email?: string | undefined;
-    summary: string;
-    body: string;
-    channel: "website" | "whatsapp" | "instagram" | "facebook";
-    externalId?: string | undefined;
-    at?: Date | undefined;
-  }): Promise<{ leadId: string; created: boolean }> {
-    return this.tx(async (sql) => {
+  async ingest(
+    i: {
+      siteId: string;
+      orgId: string;
+      source: LeadSource;
+      sourceRef: string;
+      name: string;
+      phone?: string | undefined;
+      email?: string | undefined;
+      summary: string;
+      body: string;
+      channel: "website" | "whatsapp" | "instagram" | "facebook";
+      externalId?: string | undefined;
+      at?: Date | undefined;
+    },
+    transaction?: postgres.Sql,
+  ): Promise<{ leadId: string; created: boolean }> {
+    const run = async (sql: postgres.Sql) => {
       const dup = (
         await sql`SELECT id FROM leads WHERE site_id=${i.siteId} AND source=${i.source} AND source_ref=${i.sourceRef}`
       )[0];
@@ -125,7 +128,8 @@ export class CustomersStore {
         await sql`UPDATE leads SET status=${nextStatus(cur.status as LeadStatus, { type: "inbound_message" })},last_inbound_at=${at},updated_at=now() WHERE id=${leadId}`;
       }
       return { leadId, created: !dup };
-    });
+    };
+    return transaction ? run(transaction) : this.tx(run);
   }
 
   /** Pulls website form submissions into the hub. Idempotent: each submission becomes exactly one lead. */

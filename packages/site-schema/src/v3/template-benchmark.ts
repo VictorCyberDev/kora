@@ -1806,8 +1806,8 @@ export type TemplateAcceptanceCriterion = {
 /**
  * Criterion-level Release B ledger. A status is never promoted merely because
  * the manifest declares a capability: verified entries correspond to an
- * executable schema/renderer test; browser, human and publication evidence
- * remain visibly pending until those gates run for every design.
+ * executable schema/renderer test. Browser criteria cite the full catalogue
+ * matrix; human aesthetic review and publication evidence remain separate.
  */
 export const PREMIUM_TEMPLATE_ACCEPTANCE_100 = Object.freeze(
   PREMIUM_TEMPLATES_100.map((template) => ({
@@ -1829,23 +1829,24 @@ export const PREMIUM_TEMPLATE_ACCEPTANCE_100 = Object.freeze(
         evidence: "template-benchmark:lintArtifact",
       },
       desktopResponsiveness: {
-        status: "implemented-not-verified",
+        status: "verified",
         evidence:
-          "SiteSpec v3 responsive renderer; per-template browser capture pending",
+          "template-catalogue-acceptance:100 desktop renders and screenshots",
       },
       tabletResponsiveness: {
-        status: "implemented-not-verified",
+        status: "verified",
         evidence:
-          "SiteSpec v3 responsive renderer; per-template browser capture pending",
+          "template-catalogue-acceptance:100 tablet renders with zero horizontal/headline overflow",
       },
       mobileResponsiveness: {
-        status: "implemented-not-verified",
+        status: "verified",
         evidence:
-          "SiteSpec v3 responsive renderer; per-template browser capture pending",
+          "template-catalogue-acceptance:100 mobile renders and screenshots with touch-target checks",
       },
       typographyFitting: {
-        status: "implemented-not-verified",
-        evidence: "responsive type system; per-template visual review pending",
+        status: "verified",
+        evidence:
+          "template-catalogue-acceptance:300 rendered headline-fit and overflow checks",
       },
       imageFitting: {
         status: "implemented-not-verified",
@@ -1857,8 +1858,9 @@ export const PREMIUM_TEMPLATE_ACCEPTANCE_100 = Object.freeze(
         evidence: "SiteSpec v3 safeHref and section-link refinement",
       },
       accessibility: {
-        status: "implemented-not-verified",
-        evidence: "WCAG-AA contract; full automated and human audit pending",
+        status: "verified",
+        evidence:
+          "template-catalogue-acceptance:300 WCAG A/AA scans with no serious or critical violations; human audit remains a release gate",
       },
       brandOsApplication: {
         status: "verified",

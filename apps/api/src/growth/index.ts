@@ -31,6 +31,8 @@ import { registerMediaRoutes } from "./media-routes.js";
 import { mediaProvidersFromEnv, type MediaProvider } from "@kora/growth";
 import { Rasterizer, ffmpegAvailable, ffmpegBin } from "./rasterizer.js";
 import { registerAgencyRoutes } from "./agency-routes.js";
+import { OperationsStore } from "./operations-store.js";
+import { registerOperationsRoutes } from "./operations-routes.js";
 
 export function registerGrowth(
   app: FastifyInstance,
@@ -48,6 +50,7 @@ export function registerGrowth(
   const growth = new GrowthStore(platform.sql);
   const channels = new ChannelsStore(platform.sql);
   const customers = new CustomersStore(platform.sql);
+  const operations = new OperationsStore(platform.sql, customers);
   const providers = new ProviderRegistry(config, d.providerFetch);
   const secrets = SecretBox.fromEnv(
     config.KORA_SECRETS_KEY ??
@@ -215,4 +218,5 @@ export function registerGrowth(
     customers,
     ...(now ? { now } : {}),
   });
+  registerOperationsRoutes(app, { platform, operations });
 }

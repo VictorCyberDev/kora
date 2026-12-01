@@ -84,6 +84,11 @@ d("migrations", () => {
       "presence_checks",
       "channel_connections",
       "leads",
+      "catalogue_products",
+      "booking_services",
+      "booking_requests",
+      "customer_orders",
+      "customer_order_items",
     ])
       expect(tables, t).toContain(t);
     await sql.end();

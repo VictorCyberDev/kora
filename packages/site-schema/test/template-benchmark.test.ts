@@ -48,9 +48,11 @@ describe("Release B premium template benchmark", () => {
       expect(record.criteria.manifestValidation.status).toBe("verified");
       expect(record.criteria.correctRendering.status).toBe("verified");
       expect(record.criteria.factualClaims.status).toBe("verified");
-      expect(record.criteria.desktopResponsiveness.status).toBe(
-        "implemented-not-verified",
-      );
+      expect(record.criteria.desktopResponsiveness.status).toBe("verified");
+      expect(record.criteria.tabletResponsiveness.status).toBe("verified");
+      expect(record.criteria.mobileResponsiveness.status).toBe("verified");
+      expect(record.criteria.typographyFitting.status).toBe("verified");
+      expect(record.criteria.accessibility.status).toBe("verified");
       expect(record.criteria.publishedRenderParity.status).toBe(
         "implemented-not-verified",
       );
