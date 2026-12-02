@@ -46,6 +46,15 @@ import {
   systemResolver,
   type DnsResolver,
 } from "./domains.js";
+import {
+  BusinessEmailService,
+  registerBusinessEmailRoutes,
+} from "./business-email.js";
+import {
+  ZohoMailProvider,
+  unconfiguredEmailProvider,
+  type EmailProvider,
+} from "./email-provider.js";
 
 export interface PlatformRuntime {
   platform: PlatformStore;
@@ -58,6 +67,7 @@ export interface PlatformRuntime {
   author: SiteAuthor;
   billing: BillingService;
   domains: DomainService;
+  email: BusinessEmailService;
   config: PlatformConfig;
   llm: LlmClient | null;
   extensions: Array<(app: FastifyInstance) => void>;
@@ -80,6 +90,7 @@ export interface CreatePlatformOptions {
   payments?: PaymentProvider;
   resolver?: DnsResolver;
   domainFetch?: typeof fetch;
+  emailProvider?: EmailProvider;
   /** Generated-media providers; defaults to whatever the environment configures. */
   media?: { image: MediaProvider[]; video: MediaProvider[] };
 }
@@ -205,6 +216,21 @@ export function createPlatform(o: CreatePlatformOptions): PlatformRuntime {
       ),
     ],
   });
+  const emailProvider =
+    o.emailProvider ??
+    (config.ZOHO_MAIL_CLIENT_ID &&
+    config.ZOHO_MAIL_CLIENT_SECRET &&
+    config.ZOHO_MAIL_REFRESH_TOKEN
+      ? new ZohoMailProvider({
+          clientId: config.ZOHO_MAIL_CLIENT_ID,
+          clientSecret: config.ZOHO_MAIL_CLIENT_SECRET,
+          refreshToken: config.ZOHO_MAIL_REFRESH_TOKEN,
+          accountsBaseUrl:
+            config.ZOHO_ACCOUNTS_BASE_URL ?? "https://accounts.zoho.com",
+          mailBaseUrl: config.ZOHO_MAIL_BASE_URL ?? "https://mail.zoho.com",
+        })
+      : unconfiguredEmailProvider);
+  const email = new BusinessEmailService(platform, emailProvider);
   let timer: NodeJS.Timeout | undefined;
   let domainTimer: NodeJS.Timeout | undefined;
   return {
@@ -218,6 +244,7 @@ export function createPlatform(o: CreatePlatformOptions): PlatformRuntime {
     author: new SiteAuthor(llm),
     billing,
     domains,
+    email,
     config,
     llm,
     extensions: [],
@@ -363,6 +390,7 @@ export function registerPlatform(
     platform,
     billing: rt.billing,
   });
+  registerBusinessEmailRoutes(app, { email: rt.email, platform });
   registerBillingRoutes(app, { billing: rt.billing, platform });
   registerGrowth(app, {
     platform,

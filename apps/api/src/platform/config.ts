@@ -78,6 +78,11 @@ export const platformConfigSchema = z.object({
   OPENPROVIDER_USERNAME: optionalString,
   OPENPROVIDER_PASSWORD: optionalString,
   SMTP_URL: optionalString,
+  ZOHO_MAIL_CLIENT_ID: optionalString,
+  ZOHO_MAIL_CLIENT_SECRET: optionalString,
+  ZOHO_MAIL_REFRESH_TOKEN: optionalString,
+  ZOHO_ACCOUNTS_BASE_URL: z.string().url().optional(),
+  ZOHO_MAIL_BASE_URL: z.string().url().optional(),
   // Marketing channels (all optional; each provider reports NOT_CONFIGURED until its credentials exist).
   /** 32 random bytes, base64. Encrypts provider tokens at rest. Without it no live provider can be connected. */
   KORA_SECRETS_KEY: optionalString,

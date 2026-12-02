@@ -279,7 +279,12 @@ export function DeploymentsPage() {
 export function DomainsPage() {
   const { id } = useParams();
   const d = useLoad(() => api("GET", `/api/sites/${id}/domains`), [id]);
+  const email = useLoad(
+    () => api("GET", `/api/sites/${id}/business-email`),
+    [id],
+  );
   const [err, setErr] = useState<string | null>(null);
+  const [emailErr, setEmailErr] = useState<string | null>(null);
   const [res, setRes] = useState<J | null>(null);
   const connect = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -302,6 +307,56 @@ export function DomainsPage() {
       d.reload();
     } catch (x) {
       setErr(errText(x));
+    }
+  };
+  const provisionEmail = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setEmailErr(null);
+    const form = new FormData(e.currentTarget);
+    try {
+      await api("POST", `/api/sites/${id}/business-email/provision`, {
+        domainId: form.get("domainId"),
+        businessName: form.get("businessName"),
+        adminEmail: form.get("adminEmail"),
+        firstName: form.get("firstName"),
+        lastName: form.get("lastName"),
+        providerTermsAccepted: form.get("providerTermsAccepted") === "on",
+        paidProvisioningApproved: form.get("paidProvisioningApproved") === "on",
+      });
+      email.reload();
+    } catch (x) {
+      setEmailErr(errText(x));
+    }
+  };
+  const verifyEmail = async (tenantId: string) => {
+    setEmailErr(null);
+    try {
+      await api("POST", `/api/business-email/${tenantId}/verify`, {});
+      email.reload();
+    } catch (x) {
+      setEmailErr(errText(x));
+    }
+  };
+  const createMailbox = async (
+    tenantId: string,
+    e: FormEvent<HTMLFormElement>,
+  ) => {
+    e.preventDefault();
+    setEmailErr(null);
+    const form = new FormData(e.currentTarget);
+    try {
+      await api("POST", `/api/business-email/${tenantId}/mailboxes`, {
+        localPart: form.get("localPart"),
+        displayName: form.get("displayName"),
+        firstName: form.get("firstName"),
+        lastName: form.get("lastName"),
+        temporaryPassword: form.get("temporaryPassword"),
+        paidSeatApproved: form.get("paidSeatApproved") === "on",
+      });
+      e.currentTarget.reset();
+      email.reload();
+    } catch (x) {
+      setEmailErr(errText(x));
     }
   };
   return (
@@ -399,6 +454,192 @@ export function DomainsPage() {
             </div>
           ))}
           {res?.detail && <Notice>{res.detail}</Notice>}
+          <Async state={email}>
+            {(mail: J) => (
+              <div className="stack">
+                <div className="card stack">
+                  <div className="row between">
+                    <div>
+                      <h3 style={{ margin: 0 }}>Professional email</h3>
+                      <p className="small muted">
+                        Create branded mailboxes after your domain is verified.
+                      </p>
+                    </div>
+                    <Status kind={mail.capability.configured ? "ok" : "warn"}>
+                      {mail.capability.configured
+                        ? `${mail.capability.provider} ready`
+                        : "Provider not commissioned"}
+                    </Status>
+                  </div>
+                  {emailErr && <Notice kind="bad">{emailErr}</Notice>}
+                  {mail.capability.configured && mail.tenants.length === 0 && (
+                    <form className="stack" onSubmit={provisionEmail}>
+                      <div className="row">
+                        <label className="grow">
+                          Active domain
+                          <select name="domainId" required>
+                            <option value="">Choose a domain</option>
+                            {x.domains
+                              .filter((domain: J) => domain.state === "ACTIVE")
+                              .map((domain: J) => (
+                                <option key={domain.id} value={domain.id}>
+                                  {domain.hostname}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <label className="grow">
+                          Business name
+                          <input name="businessName" required maxLength={120} />
+                        </label>
+                      </div>
+                      <div className="row">
+                        <label className="grow">
+                          Administrator address
+                          <input name="adminEmail" type="email" required />
+                        </label>
+                        <label>
+                          First name
+                          <input name="firstName" required maxLength={80} />
+                        </label>
+                        <label>
+                          Last name
+                          <input name="lastName" required maxLength={80} />
+                        </label>
+                      </div>
+                      <label className="row">
+                        <input
+                          name="providerTermsAccepted"
+                          type="checkbox"
+                          required
+                        />
+                        I accept the email provider's terms.
+                      </label>
+                      <label className="row">
+                        <input
+                          name="paidProvisioningApproved"
+                          type="checkbox"
+                          required
+                        />
+                        I explicitly approve provisioning and any displayed
+                        provider charge.
+                      </label>
+                      <button className="btn">Provision business email</button>
+                    </form>
+                  )}
+                </div>
+                {mail.tenants.map((tenant: J) => (
+                  <div className="card stack" key={tenant.id}>
+                    <div className="row between">
+                      <h3 style={{ margin: 0 }}>{tenant.domain}</h3>
+                      <Status kind={tenant.state === "ACTIVE" ? "ok" : "warn"}>
+                        {tenant.state.replaceAll("_", " ").toLowerCase()}
+                      </Status>
+                    </div>
+                    {tenant.state !== "ACTIVE" && (
+                      <>
+                        <p className="small">
+                          Add these records at your DNS provider, then check
+                          again.
+                        </p>
+                        <div className="table-wrap">
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>Type</th>
+                                <th>Name</th>
+                                <th>Value</th>
+                                <th>Priority</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {tenant.dnsRecords.map(
+                                (record: J, index: number) => (
+                                  <tr key={`${record.name}-${index}`}>
+                                    <td>{record.type}</td>
+                                    <td className="mono">{record.name}</td>
+                                    <td className="mono">{record.value}</td>
+                                    <td>{record.priority ?? "—"}</td>
+                                  </tr>
+                                ),
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                        <button
+                          className="btn sm"
+                          onClick={() => void verifyEmail(tenant.id)}
+                        >
+                          Check email DNS
+                        </button>
+                      </>
+                    )}
+                    {tenant.state === "ACTIVE" && (
+                      <form
+                        className="stack"
+                        onSubmit={(e) => void createMailbox(tenant.id, e)}
+                      >
+                        <div className="row">
+                          <label className="grow">
+                            Address before @<input name="localPart" required />
+                          </label>
+                          <label className="grow">
+                            Display name
+                            <input name="displayName" required />
+                          </label>
+                        </div>
+                        <div className="row">
+                          <label>
+                            First name
+                            <input name="firstName" required />
+                          </label>
+                          <label>
+                            Last name
+                            <input name="lastName" required />
+                          </label>
+                          <label className="grow">
+                            Temporary password
+                            <input
+                              name="temporaryPassword"
+                              type="password"
+                              minLength={12}
+                              required
+                            />
+                          </label>
+                        </div>
+                        <label className="row">
+                          <input
+                            name="paidSeatApproved"
+                            type="checkbox"
+                            required
+                          />
+                          I approve creation of this provider mailbox seat.
+                        </label>
+                        <button className="btn sm">Create mailbox</button>
+                      </form>
+                    )}
+                    <ul className="clean-list">
+                      {mail.mailboxes
+                        .filter((box: J) => box.tenantId === tenant.id)
+                        .map((box: J) => (
+                          <li key={box.id} className="row between">
+                            <span>
+                              {box.displayName} ·{" "}
+                              <span className="mono">{box.address}</span>
+                            </span>
+                            <Status
+                              kind={box.state === "ACTIVE" ? "ok" : "warn"}
+                            >
+                              {box.state.toLowerCase()}
+                            </Status>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Async>
           <p className="small muted">
             Registrars configured:{" "}
             {x.providers

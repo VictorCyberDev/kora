@@ -9,6 +9,7 @@ All optional. A feature whose variables are missing reports `NOT_CONFIGURED`; no
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`    | Google Business Profile and Search Console.                                                                      |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`               | TikTok.                                                                                                          |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`            | Reserved; LinkedIn is not available.                                                                             |
+| `ZOHO_MAIL_CLIENT_ID`, `ZOHO_MAIL_CLIENT_SECRET`, `ZOHO_MAIL_REFRESH_TOKEN` | Zoho Mail partner provisioning for tenant domains and mailboxes. Optional regional endpoints use `ZOHO_ACCOUNTS_BASE_URL` and `ZOHO_MAIL_BASE_URL`. |
 | `KORA_SANDBOX_CHANNELS=true`                              | Fake providers for tests and demos. Ignored when `NODE_ENV=production`.                                          |
 | `KORA_FFMPEG_PATH`                                        | Path to ffmpeg (default `ffmpeg`). Video export is unavailable if it cannot run.                                 |
 | `KORA_STUDIO_WORKER=true`                                 | Force the render/publish workers on in `NODE_ENV=test` (they are on otherwise).                                  |
