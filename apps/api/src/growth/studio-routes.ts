@@ -13,6 +13,7 @@ import {
   CONTENT_CHANNELS,
   CONTENT_GOALS,
   MOTION_FORMATS,
+  MOTION_TEMPLATE_LIBRARY,
   MOTION_TEMPLATES,
   MotionTimelineSchema,
   MotionSpecSchema,
@@ -290,6 +291,7 @@ export function registerStudioRoutes(app: FastifyInstance, d: StudioDeps) {
             ...f,
           })),
           templates: MOTION_TEMPLATES,
+          templateLibrary: MOTION_TEMPLATE_LIBRARY,
           // Video export needs an encoder on this server; previews work regardless.
           exportAvailable: await d.ffmpeg(),
           brand: kit
