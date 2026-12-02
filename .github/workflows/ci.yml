@@ -10,7 +10,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
-  group: krevstudio-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A push to an open PR emits both push and pull_request events. Key both to
+  # the head branch so only the newest exact-head matrix consumes runners.
+  group: krevstudio-ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

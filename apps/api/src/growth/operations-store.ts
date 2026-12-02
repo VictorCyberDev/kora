@@ -13,6 +13,7 @@ export type OrderStatus =
   | "PAID"
   | "FULFILLED"
   | "CANCELLED";
+export type TransitionResult = "updated" | "not_found" | "invalid_transition";
 
 export class OperationsStore {
   constructor(
@@ -220,19 +221,53 @@ export class OperationsStore {
     );
   }
 
-  async setBookingStatus(siteId: string, id: string, status: BookingStatus) {
-    const rows = await this
-      .sql`UPDATE booking_requests SET status=${status},updated_at=now() WHERE id=${id} AND site_id=${siteId} RETURNING id`;
-    return rows.length > 0;
+  async setBookingStatus(
+    siteId: string,
+    id: string,
+    status: BookingStatus,
+  ): Promise<TransitionResult> {
+    return this.tx(async (sql) => {
+      const row = (
+        await sql`SELECT status FROM booking_requests WHERE id=${id} AND site_id=${siteId} FOR UPDATE`
+      )[0];
+      if (!row) return "not_found";
+      const current = String(row.status) as BookingStatus;
+      const allowed: Record<BookingStatus, BookingStatus[]> = {
+        REQUESTED: ["CONFIRMED", "CANCELLED"],
+        CONFIRMED: ["COMPLETED", "CANCELLED"],
+        COMPLETED: [],
+        CANCELLED: [],
+      };
+      if (current !== status && !allowed[current].includes(status))
+        return "invalid_transition";
+      await sql`UPDATE booking_requests SET status=${status},updated_at=now() WHERE id=${id} AND site_id=${siteId}`;
+      return "updated";
+    });
   }
 
   async setOrderStatus(
     siteId: string,
     id: string,
     status: Exclude<OrderStatus, "PAID">,
-  ) {
-    const rows = await this
-      .sql`UPDATE customer_orders SET status=${status},updated_at=now() WHERE id=${id} AND site_id=${siteId} RETURNING id`;
-    return rows.length > 0;
+  ): Promise<TransitionResult> {
+    return this.tx(async (sql) => {
+      const row = (
+        await sql`SELECT status FROM customer_orders WHERE id=${id} AND site_id=${siteId} FOR UPDATE`
+      )[0];
+      if (!row) return "not_found";
+      const current = String(row.status) as OrderStatus;
+      const allowed: Record<OrderStatus, OrderStatus[]> = {
+        REQUESTED: ["CONFIRMED", "CANCELLED"],
+        CONFIRMED: ["PAYMENT_PENDING", "FULFILLED", "CANCELLED"],
+        PAYMENT_PENDING: ["FULFILLED", "CANCELLED"],
+        PAID: ["FULFILLED"],
+        FULFILLED: [],
+        CANCELLED: [],
+      };
+      if (current !== status && !allowed[current].includes(status))
+        return "invalid_transition";
+      await sql`UPDATE customer_orders SET status=${status},updated_at=now() WHERE id=${id} AND site_id=${siteId}`;
+      return "updated";
+    });
   }
 }

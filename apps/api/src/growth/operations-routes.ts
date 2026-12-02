@@ -237,8 +237,27 @@ export function registerOperationsRoutes(
       })
       .strict()
       .parse(req.body);
-    if (!(await operations.setBookingStatus(site.id, bookingId, status)))
-      throw notFound();
+    const transition = await operations.setBookingStatus(
+      site.id,
+      bookingId,
+      status,
+    );
+    if (transition === "not_found") throw notFound();
+    if (transition === "invalid_transition")
+      throw new HttpError(
+        409,
+        "invalid_booking_transition",
+        "That booking can no longer move to the requested status.",
+      );
+    await platform.audit({
+      orgId: site.orgId,
+      actorUserId: requireUser(req).userId,
+      action: "booking.status_changed",
+      objectType: "booking_request",
+      objectId: bookingId,
+      requestId: req.id,
+      metadata: { status },
+    });
     return { data: { id: bookingId, status } };
   });
 
@@ -257,8 +276,27 @@ export function registerOperationsRoutes(
       })
       .strict()
       .parse(req.body);
-    if (!(await operations.setOrderStatus(site.id, orderId, status)))
-      throw notFound();
+    const transition = await operations.setOrderStatus(
+      site.id,
+      orderId,
+      status,
+    );
+    if (transition === "not_found") throw notFound();
+    if (transition === "invalid_transition")
+      throw new HttpError(
+        409,
+        "invalid_order_transition",
+        "That order can no longer move to the requested status.",
+      );
+    await platform.audit({
+      orgId: site.orgId,
+      actorUserId: requireUser(req).userId,
+      action: "order.status_changed",
+      objectType: "customer_order",
+      objectId: orderId,
+      requestId: req.id,
+      metadata: { status },
+    });
     return { data: { id: orderId, status } };
   });
 }

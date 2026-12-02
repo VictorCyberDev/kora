@@ -118,6 +118,16 @@ d("business operations", () => {
     });
     expect(order.json.message).toMatch(/Payment is not yet confirmed/);
 
+    expect(
+      (
+        await harness.call(
+          "PATCH",
+          `/api/sites/${site.id}/orders/${order.json.data.id}/status`,
+          { cookie: owner.cookie, body: { status: "FULFILLED" } },
+        )
+      ).status,
+    ).toBe(409);
+
     const operations = await harness.call(
       "GET",
       `/api/sites/${site.id}/operations`,
@@ -144,6 +154,19 @@ d("business operations", () => {
         )
       ).json.data.status,
     ).toBe("CONFIRMED");
+
+    const audit = (
+      await harness.call("GET", `/api/orgs/${owner.orgId}/audit`, {
+        cookie: owner.cookie,
+      })
+    ).json.data as Array<{ action: string }>;
+    expect(audit.map((entry) => entry.action)).toEqual(
+      expect.arrayContaining([
+        "catalogue.product_created",
+        "booking.service_created",
+        "booking.status_changed",
+      ]),
+    );
 
     const leads = await harness.call("GET", `/api/sites/${site.id}/leads`, {
       cookie: owner.cookie,
