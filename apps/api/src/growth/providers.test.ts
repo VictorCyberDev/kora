@@ -84,6 +84,25 @@ describe("live OAuth adapter (fake provider)", () => {
       return Promise.resolve(
         Response.json({ id: "photo-1", post_id: "123456_99" }),
       );
+    if (u.endsWith("/654321/media"))
+      return Promise.resolve(
+        Response.json({
+          id: "container-1",
+          uri: "https://rupload.facebook.com/ig-api-upload/container-1",
+        }),
+      );
+    if (u.includes("rupload.facebook.com/ig-api-upload/container-1"))
+      return Promise.resolve(Response.json({ success: true }));
+    if (u.includes("/container-1?fields=status_code,status"))
+      return Promise.resolve(Response.json({ status_code: "FINISHED" }));
+    if (u.endsWith("/654321/media_publish"))
+      return Promise.resolve(Response.json({ id: "reel-77" }));
+    if (u.includes("/reel-77?fields=permalink"))
+      return Promise.resolve(
+        Response.json({
+          permalink: "https://www.instagram.com/reel/SHORTCODE/",
+        }),
+      );
     if (u.includes("/me?"))
       return Promise.resolve(Response.json({ id: "42", name: "Mama Ngozi" }));
     if (u.includes("/109900001111"))
@@ -168,5 +187,41 @@ describe("live OAuth adapter (fake provider)", () => {
         idempotencyKey: "stable-job-key",
       }),
     ).rejects.toBeInstanceOf(ProviderError);
+  });
+  it("uploads and publishes an Instagram Reel without exposing private media", async () => {
+    const adapter = reg.adapter("instagram")!;
+    const exchanged = await adapter.exchange({
+      code: "c",
+      redirectUri: "https://k.example/cb",
+      externalAccountId: "654321",
+    });
+    expect(exchanged.account).toEqual({
+      externalId: "654321",
+      name: "mamangozi",
+    });
+    const result = await adapter.publish!(exchanged.tokens, {
+      text: "Fresh from our kitchen",
+      media: { bytes: Buffer.from("video"), mime: "video/mp4" },
+      accountId: "654321",
+      idempotencyKey: "instagram-reel-job",
+    });
+    expect(result).toEqual({
+      externalId: "reel-77",
+      url: "https://www.instagram.com/reel/SHORTCODE/",
+    });
+    expect(
+      calls.some((call) => call.url.includes("rupload.facebook.com")),
+    ).toBe(true);
+    expect(
+      calls.some((call) => call.url.includes("/654321/media_publish")),
+    ).toBe(true);
+    await expect(
+      adapter.publish!(exchanged.tokens, {
+        text: "Image still uses handoff",
+        media: { bytes: Buffer.from("image"), mime: "image/png" },
+        accountId: "654321",
+        idempotencyKey: "instagram-image-job",
+      }),
+    ).rejects.toMatchObject({ httpStatus: 415 });
   });
 });

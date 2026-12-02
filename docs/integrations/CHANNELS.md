@@ -51,7 +51,7 @@ number id no connected business owns are stored and marked `IGNORED`.
 ## Live publishing status
 
 - **Facebook Pages:** implemented for an owner-selected Page using a verified Page access token and Meta's Page Photos endpoint. PNG/JPEG images are validated before upload. App review, live credentials and a controlled owner-approved Page test are still required before production commissioning.
-- **Instagram professional accounts:** OAuth account verification is implemented, but media publishing remains manual handoff. Meta requires a publicly reachable media URL and approved `instagram_content_publish` access; Krevstudio does not expose private tenant assets merely to make this pass.
+- **Instagram professional accounts:** OAuth account verification and MP4 Reel publication through Meta's resumable upload are implemented. Image and carousel publication remains manual handoff because Meta requires publicly reachable media URLs; Krevstudio does not expose private tenant assets merely to make this pass. Live use still requires approved `instagram_content_publish` access.
 - **TikTok:** connect and health contracts exist. Direct Post remains handoff-only until the application passes TikTok's audit and implements its creator-info/consent/upload flow.
 - **Google Business Profile:** connect and health contracts exist. Posting remains handoff-only until API access is approved and a location-selection flow is commissioned.
 - **WhatsApp:** Status posting is not supported. Messaging follows the existing opt-in/template boundary.
