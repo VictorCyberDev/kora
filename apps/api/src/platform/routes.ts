@@ -678,10 +678,34 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
     site: NonNullable<Awaited<ReturnType<PlatformStore["getSite"]>>>,
     body: z.infer<typeof templateRequestSchema>,
   ) => {
+    const currentRow = site.currentVersionId
+      ? await platform.getVersionRow(site.id, site.currentVersionId)
+      : null;
+    const currentBusiness = currentRow
+      ? parseAnySiteSpec(currentRow.spec).business
+      : null;
     const brief = designBriefSchema.parse({
+      ...(currentBusiness
+        ? {
+            description: currentBusiness.description,
+            industry: currentBusiness.industry,
+            ...(currentBusiness.location
+              ? { location: currentBusiness.location }
+              : {}),
+            ...(currentBusiness.phone ? { phone: currentBusiness.phone } : {}),
+            ...(currentBusiness.whatsapp
+              ? { whatsapp: currentBusiness.whatsapp }
+              : {}),
+            ...(currentBusiness.email ? { email: currentBusiness.email } : {}),
+          }
+        : {}),
       ...body,
       name: body.name ?? site.name,
-      description: body.description ?? site.description,
+      description:
+        body.description ??
+        (site.description.trim().length >= 12
+          ? site.description
+          : currentBusiness?.description),
       industry: body.industry ?? template.subIndustry,
     });
     let spec = personalizeWebsiteTemplate(
