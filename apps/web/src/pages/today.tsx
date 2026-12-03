@@ -322,6 +322,32 @@ export function TodayPage() {
                     <p className="muted">
                       {AUTH[r.rec.policy.authority]} {r.rec.policy.reason}
                     </p>
+                    {r.rec.proposedAction && (
+                      <details>
+                        <summary>Execution and measurement</summary>
+                        <p>{r.rec.proposedAction}</p>
+                        <p className="small muted">
+                          Effort: {r.rec.effort} · Krevstudio capabilities:{" "}
+                          {(r.rec.capabilities ?? []).join(", ")}
+                        </p>
+                        <strong>Needs</strong>
+                        <ul className="k-notes">
+                          {(r.rec.dependencies ?? []).map(
+                            (dependency: string) => (
+                              <li key={dependency}>{dependency}</li>
+                            ),
+                          )}
+                        </ul>
+                        <strong>Success is recorded when</strong>
+                        <ul className="k-notes">
+                          {(r.rec.measurementCriteria ?? []).map(
+                            (criterion: string) => (
+                              <li key={criterion}>{criterion}</li>
+                            ),
+                          )}
+                        </ul>
+                      </details>
+                    )}
                     <div className="row">
                       <button
                         className="btn sm"

@@ -103,6 +103,11 @@ describe("marketing agent", () => {
         r.policy.authority,
       );
       expect(r.approvalNeeded).toBe(r.policy.authority === "APPROVAL_REQUIRED");
+      expect(r.proposedAction).toMatch(/\w/);
+      expect(["low", "medium", "high"]).toContain(r.effort);
+      expect(r.dependencies.length).toBeGreaterThan(0);
+      expect(r.capabilities.length).toBeGreaterThan(0);
+      expect(r.measurementCriteria.length).toBeGreaterThan(0);
     }
     expect(new Set(rs.map((r) => r.key)).size).toBe(rs.length);
   });

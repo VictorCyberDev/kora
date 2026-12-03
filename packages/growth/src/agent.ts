@@ -57,7 +57,21 @@ export interface Recommendation {
   approvalNeeded: boolean;
   policy: PolicyDecision;
   priority: number;
+  /** Concrete delivery contract shown before the owner accepts. */
+  proposedAction: string;
+  effort: "low" | "medium" | "high";
+  dependencies: string[];
+  capabilities: string[];
+  measurementCriteria: string[];
 }
+type DeliveryContract = Pick<
+  Recommendation,
+  | "proposedAction"
+  | "effort"
+  | "dependencies"
+  | "capabilities"
+  | "measurementCriteria"
+>;
 
 export interface AgentInputs {
   now: Date;
@@ -91,19 +105,118 @@ const days = (a: string | null, now: Date) =>
   a ? Math.floor((now.getTime() - Date.parse(a)) / DAY) : null;
 
 const rec = (
-  r: Omit<Recommendation, "policy" | "koraCanExecute" | "approvalNeeded"> & {
+  r: Omit<
+    Recommendation,
+    | "policy"
+    | "koraCanExecute"
+    | "approvalNeeded"
+    | "proposedAction"
+    | "effort"
+    | "dependencies"
+    | "capabilities"
+    | "measurementCriteria"
+  > & {
     policyFor: MarketingAction;
     koraCanExecute: boolean;
   },
 ): Recommendation => {
   const { policyFor, koraCanExecute, ...rest } = r;
   const policy = decide(policyFor);
+  const delivery = deliveryContract(rest.action);
   return {
     ...rest,
+    ...delivery,
     koraCanExecute,
     policy,
     approvalNeeded: policy.authority === "APPROVAL_REQUIRED",
   };
+};
+
+const deliveryContract = (action: AgentAction): DeliveryContract => {
+  if (action.type === "create_draft")
+    return {
+      proposedAction: `Create an editable ${action.channel.replaceAll("_", " ")} draft for owner review.`,
+      effort: "low",
+      dependencies: [
+        "Confirmed business facts",
+        "Approved Brand Kit",
+        "Connected or handoff-ready channel",
+      ],
+      capabilities: ["Campaign Studio", "Content Calendar"],
+      measurementCriteria: [
+        "Draft saved",
+        "Owner approval recorded",
+        "Publication receipt or manual handoff recorded",
+      ],
+    };
+  if (action.type === "create_brand_kit")
+    return {
+      proposedAction:
+        "Create a versioned Brand Kit from the approved website identity for owner review.",
+      effort: "medium",
+      dependencies: ["Confirmed business profile", "Saved website identity"],
+      capabilities: ["BrandOS", "Brand Studio"],
+      measurementCriteria: [
+        "Brand Kit version saved",
+        "Owner reviews the generated direction",
+      ],
+    };
+  const contracts: Record<
+    Extract<AgentAction, { type: "open" }>["to"],
+    DeliveryContract
+  > = {
+    customers: {
+      proposedAction: "Open Customer Hub and resolve the waiting follow-up.",
+      effort: "low",
+      dependencies: ["Observed customer enquiry"],
+      capabilities: ["Customer Hub"],
+      measurementCriteria: [
+        "Enquiry status updated",
+        "Follow-up outcome recorded",
+      ],
+    },
+    channels: {
+      proposedAction: "Connect or choose a compliant handoff channel.",
+      effort: "medium",
+      dependencies: ["Provider account and permissions"],
+      capabilities: ["Channels"],
+      measurementCriteria: ["Connection verified or handoff selected"],
+    },
+    presence: {
+      proposedAction: "Review and correct the affected business fact.",
+      effort: "low",
+      dependencies: ["Owner-confirmed replacement information"],
+      capabilities: ["Business DNA", "Presence"],
+      measurementCriteria: ["Fact corrected with owner provenance"],
+    },
+    health: {
+      proposedAction:
+        "Open website health and verify recovery before promotion.",
+      effort: "medium",
+      dependencies: ["Fresh website observation"],
+      capabilities: ["Website Health", "Incident Recovery"],
+      measurementCriteria: ["Recovery verified from a new observation"],
+    },
+    calendar: {
+      proposedAction: "Review the content calendar and next approved slot.",
+      effort: "low",
+      dependencies: ["Saved campaign or draft"],
+      capabilities: ["Content Calendar"],
+      measurementCriteria: ["Next action scheduled or explicitly dismissed"],
+    },
+    templates: {
+      proposedAction:
+        "Choose a premium template and preview it with the approved brand.",
+      effort: "medium",
+      dependencies: ["Confirmed business profile", "Approved BrandOS"],
+      capabilities: ["Template Gallery", "Website Studio"],
+      measurementCriteria: [
+        "Branded preview reviewed",
+        "Editable website project saved",
+      ],
+    },
+  };
+  return contracts[action.to];
 };
 
 /**
