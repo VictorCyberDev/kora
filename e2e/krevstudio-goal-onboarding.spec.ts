@@ -95,3 +95,40 @@ test("flyer-first signup opens a creative workspace without generating a website
   expect(workspace.publishedVersionId).toBeNull();
   expect(workspace.currentVersionId).toBeNull();
 });
+
+test("creation workspace starts from business outcomes instead of internal tools", async ({
+  page,
+}) => {
+  const token = `intent-board-${Date.now().toString(36)}`;
+  await page.goto("/signup?goal=logo");
+  await page.getByLabel("Your name").fill("Intent Board Owner");
+  await page.getByLabel("Business name").fill("Meridian Bakes");
+  await page.getByLabel("Email").fill(`${token}@example.com`);
+  await page.getByLabel("Password").fill("correct horse battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/creative-studio\?format=logo$/, {
+    timeout: 20_000,
+  });
+
+  await page.goto("/app/create");
+  await expect(
+    page.getByRole("heading", { name: "What are we building today?" }),
+  ).toBeVisible();
+  const board = page.getByRole("navigation", {
+    name: "Create for Meridian Bakes",
+  });
+  for (const action of [
+    "Launch my business",
+    "Build a website",
+    "Create my brand",
+    "Improve my business",
+    "Create a campaign",
+    "Make a promotional video",
+    "Start selling",
+    "Get more customers",
+  ])
+    await expect(
+      board.getByRole("link", { name: new RegExp(action) }),
+    ).toBeVisible();
+  await expect(board.getByRole("link")).toHaveCount(8);
+});
