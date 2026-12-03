@@ -342,6 +342,7 @@ export function MemoryPage() {
   const { id } = useParams();
   const mem = useLoad(() => api<J[]>("GET", `/api/sites/${id}/memory`), [id]);
   const [err, setErr] = useState<string | null>(null);
+  const [history, setHistory] = useState<J[] | null>(null);
   const add = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -365,15 +366,67 @@ export function MemoryPage() {
       setErr(errText(x));
     }
   };
+  const revise = async (memoryId: string, e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    setErr(null);
+    try {
+      await api("PATCH", `/api/sites/${id}/memory/${memoryId}`, {
+        value: form.get("value"),
+        verificationStatus: form.get("verificationStatus"),
+        useInGeneration: form.get("useInGeneration") === "on",
+      });
+      setHistory(null);
+      mem.reload();
+    } catch (x) {
+      setErr(errText(x));
+    }
+  };
+  const loadHistory = async () => {
+    setErr(null);
+    try {
+      setHistory(await api<J[]>("GET", `/api/sites/${id}/memory/history`));
+    } catch (x) {
+      setErr(errText(x));
+    }
+  };
+  const exportMemory = async () => {
+    setErr(null);
+    try {
+      const exported = await api<J>("GET", `/api/sites/${id}/memory/export`);
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(exported, null, 2)], {
+          type: "application/json",
+        }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `krevstudio-business-memory-${id}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (x) {
+      setErr(errText(x));
+    }
+  };
   return (
     <div className="stack">
       <section className="card stack">
         <p className="k-overline">Memory</p>
         <h2>What Krevstudio remembers about your business</h2>
         <p className="muted">
-          Only you and Krevstudio's own records of finished campaigns. Words you
-          ask Krevstudio to avoid are applied to every post it writes or checks.
+          Every entry shows where it came from and whether you confirmed it.
+          Only confirmed entries you allow for generation can influence future
+          work. AI suggestions never become facts silently.
         </p>
+        <div className="row">
+          <button className="btn sm quiet" type="button" onClick={loadHistory}>
+            View version history
+          </button>
+          <button className="btn sm quiet" type="button" onClick={exportMemory}>
+            Export memory
+          </button>
+        </div>
+        {err && <Notice kind="bad">{err}</Notice>}
       </section>
       <form
         className="card stack"
@@ -419,27 +472,105 @@ export function MemoryPage() {
                     </strong>
                     <span className="muted">
                       {m.source === "SYSTEM" ? "Recorded by Krevstudio" : "You"}{" "}
-                      · {when(m.createdAt)}
+                      · {m.provenance.replaceAll("_", " ").toLowerCase()} · v
+                      {m.version} · {when(m.createdAt)}
                     </span>
                   </div>
-                  <p>{m.value}</p>
-                  <div className="row">
-                    <button
-                      className="btn sm quiet"
-                      onClick={async () => {
-                        await api("DELETE", `/api/sites/${id}/memory/${m.id}`);
-                        mem.reload();
-                      }}
-                    >
-                      Forget
-                    </button>
-                  </div>
+                  {m.kind === "OUTCOME" ? (
+                    <p>{m.value}</p>
+                  ) : (
+                    <form className="stack" onSubmit={(e) => revise(m.id, e)}>
+                      <label>
+                        What Krevstudio remembers
+                        <input
+                          name="value"
+                          required
+                          maxLength={500}
+                          defaultValue={m.value}
+                        />
+                      </label>
+                      <div className="row">
+                        <label>
+                          Status
+                          <select
+                            name="verificationStatus"
+                            defaultValue={m.verificationStatus}
+                          >
+                            <option value="CONFIRMED">
+                              Confirmed by owner
+                            </option>
+                            <option value="UNVERIFIED">Unverified</option>
+                            <option value="REJECTED">Rejected</option>
+                          </select>
+                        </label>
+                        <label className="row">
+                          <input
+                            name="useInGeneration"
+                            type="checkbox"
+                            defaultChecked={m.useInGeneration}
+                          />
+                          Use in future work
+                        </label>
+                      </div>
+                      <div className="row">
+                        <button className="btn sm">Save new version</button>
+                        <button
+                          type="button"
+                          className="btn sm quiet"
+                          onClick={async () => {
+                            try {
+                              await api(
+                                "DELETE",
+                                `/api/sites/${id}/memory/${m.id}`,
+                              );
+                              setHistory(null);
+                              mem.reload();
+                            } catch (x) {
+                              setErr(errText(x));
+                            }
+                          }}
+                        >
+                          Forget
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </li>
               ))}
             </ul>
           )
         }
       </Async>
+      {history && (
+        <section className="card stack">
+          <div className="row between">
+            <h3>Memory version history</h3>
+            <button
+              className="btn sm quiet"
+              type="button"
+              onClick={() => setHistory(null)}
+            >
+              Close
+            </button>
+          </div>
+          <ul className="timeline">
+            {history.map((entry) => (
+              <li key={entry.id}>
+                <strong>
+                  {entry.key} · v{entry.version}
+                </strong>{" "}
+                <span className="small muted">
+                  {entry.verificationStatus.toLowerCase()} ·{" "}
+                  {entry.archivedAt
+                    ? `replaced ${when(entry.archivedAt)}`
+                    : "current"}
+                </span>
+                <p className="small">{entry.value}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

@@ -48,6 +48,7 @@ export interface IntelDeps {
 }
 const uuid = z.string().uuid();
 const DAY = 86_400_000;
+const MEMORY_VERIFICATION = ["CONFIRMED", "UNVERIFIED", "REJECTED"] as const;
 
 export function registerIntelRoutes(app: FastifyInstance, d: IntelDeps) {
   const {
@@ -452,6 +453,24 @@ export function registerIntelRoutes(app: FastifyInstance, d: IntelDeps) {
   app.get("/api/sites/:id/memory", async (req) => ({
     data: await intel.memory((await siteFor(req)).id),
   }));
+  app.get("/api/sites/:id/memory/history", async (req) => ({
+    data: await intel.memoryHistory((await siteFor(req)).id),
+  }));
+  app.get("/api/sites/:id/memory/export", async (req, reply) => {
+    const site = await siteFor(req, "ADMIN");
+    reply.header(
+      "content-disposition",
+      `attachment; filename="krevstudio-business-memory-${site.id}.json"`,
+    );
+    return {
+      data: {
+        schemaVersion: 1,
+        siteId: site.id,
+        exportedAt: now().toISOString(),
+        entries: await intel.memoryHistory(site.id),
+      },
+    };
+  });
   app.post("/api/sites/:id/memory", async (req, reply) => {
     const site = await siteFor(req, "MEMBER");
     const b = z
@@ -483,6 +502,46 @@ export function registerIntelRoutes(app: FastifyInstance, d: IntelDeps) {
       metadata: { kind: b.kind, key: b.key },
     });
     return reply.code(201).send({ data: { id } });
+  });
+  app.patch("/api/sites/:id/memory/:mid", async (req) => {
+    const site = await siteFor(req, "MEMBER");
+    const { mid } = z.object({ mid: uuid }).parse(req.params);
+    const body = z
+      .object({
+        value: z.string().trim().min(1).max(500).optional(),
+        verificationStatus: z.enum(MEMORY_VERIFICATION).optional(),
+        useInGeneration: z.boolean().optional(),
+      })
+      .strict()
+      .refine((value) => Object.keys(value).length > 0, "No changes supplied")
+      .parse(req.body);
+    const revised = await intel.reviseMemory({
+      siteId: site.id,
+      id: mid,
+      ...(body.value !== undefined ? { value: body.value } : {}),
+      ...(body.verificationStatus !== undefined
+        ? { verificationStatus: body.verificationStatus }
+        : {}),
+      ...(body.useInGeneration !== undefined
+        ? { useInGeneration: body.useInGeneration }
+        : {}),
+      userId: requireUser(req).userId,
+    });
+    if (!revised) throw notFound();
+    await platform.audit({
+      orgId: site.orgId,
+      actorUserId: requireUser(req).userId,
+      action: "memory.revised",
+      objectType: "business_memory",
+      objectId: revised.id,
+      requestId: req.id,
+      metadata: {
+        supersedesId: mid,
+        verificationStatus: revised.verificationStatus,
+        useInGeneration: revised.useInGeneration,
+      },
+    });
+    return { data: revised };
   });
   app.delete("/api/sites/:id/memory/:mid", async (req) => {
     const site = await siteFor(req, "MEMBER");

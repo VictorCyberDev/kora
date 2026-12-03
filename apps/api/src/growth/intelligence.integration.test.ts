@@ -422,23 +422,70 @@ d("business memory", () => {
     );
     expect(bad.status).toBe(422);
     expect(bad.json.message).toMatch(/avoid/);
-    // archived memory stops applying
+    // The owner can make a correction without destroying the prior version.
     const list = (
       await h.call("GET", `/api/sites/${s.id}/memory`, { cookie: a.cookie })
-    ).json.data as Array<{ id: string }>;
-    expect(
-      (
-        await h.call("DELETE", `/api/sites/${s.id}/memory/${list[0]!.id}`, {
-          cookie: a.cookie,
-        })
-      ).status,
-    ).toBe(200);
+    ).json.data as Array<{
+      id: string;
+      provenance: string;
+      verificationStatus: string;
+      useInGeneration: boolean;
+      version: number;
+    }>;
+    expect(list[0]).toMatchObject({
+      provenance: "USER_CONFIRMED",
+      verificationStatus: "CONFIRMED",
+      useInGeneration: true,
+      version: 1,
+    });
+    const revised = await h.call(
+      "PATCH",
+      `/api/sites/${s.id}/memory/${list[0]!.id}`,
+      {
+        cookie: a.cookie,
+        body: {
+          value: "cheap",
+          verificationStatus: "UNVERIFIED",
+          useInGeneration: true,
+        },
+      },
+    );
+    expect(revised.json.data).toMatchObject({
+      verificationStatus: "UNVERIFIED",
+      useInGeneration: false,
+      version: 2,
+      supersedesId: list[0]!.id,
+    });
     expect(
       (
         await h.call("PATCH", `/api/sites/${s.id}/content/drafts/${draft.id}`, {
           cookie: a.cookie,
           body: { ...draft.draft, body: "Cheap and tasty jollof" },
         })
+      ).status,
+    ).toBe(200);
+    const history = await h.call("GET", `/api/sites/${s.id}/memory/history`, {
+      cookie: a.cookie,
+    });
+    expect(history.json.data).toHaveLength(2);
+    expect(
+      history.json.data.map((entry: { version: number }) => entry.version),
+    ).toEqual([2, 1]);
+    const exported = await h.call("GET", `/api/sites/${s.id}/memory/export`, {
+      cookie: a.cookie,
+    });
+    expect(exported.status).toBe(200);
+    expect(exported.headers.get("content-disposition")).toContain(
+      "krevstudio-business-memory",
+    );
+    expect(exported.json.data.entries).toHaveLength(2);
+    expect(
+      (
+        await h.call(
+          "DELETE",
+          `/api/sites/${s.id}/memory/${revised.json.data.id}`,
+          { cookie: a.cookie },
+        )
       ).status,
     ).toBe(200);
     const b = await h.signup("in5b@example.com", "B");

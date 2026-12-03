@@ -10,6 +10,22 @@ import {
 type Row = Record<string, unknown>;
 const iso = (v: unknown) =>
   v ? new Date(v as string | Date).toISOString() : null;
+const memoryRow = (r: Row) => ({
+  id: String(r.id),
+  kind: String(r.kind) as MemoryEntry["kind"],
+  key: String(r.key),
+  value: String(r.value),
+  source: String(r.source),
+  provenance: String(r.provenance),
+  verificationStatus: String(r.verification_status),
+  useInGeneration: Boolean(r.use_in_generation),
+  version: Number(r.version),
+  supersedesId: typeof r.supersedes_id === "string" ? r.supersedes_id : null,
+  evidence: r.evidence as Record<string, unknown>,
+  archivedAt: iso(r.archived_at),
+  createdAt: iso(r.created_at),
+  updatedAt: iso(r.updated_at),
+});
 
 export class IntelStore {
   constructor(private readonly sql: postgres.Sql) {}
@@ -203,19 +219,21 @@ export class IntelStore {
   }
 
   // ---- memory -----------------------------------------------------------
-  async memory(siteId: string) {
+  async memory(siteId: string, usableOnly = false) {
     return (
       await this
-        .sql`SELECT id,kind,key,value,source,evidence,created_at FROM business_memory WHERE site_id=${siteId} AND archived_at IS NULL ORDER BY created_at DESC LIMIT 200`
-    ).map((r) => ({
-      id: String(r.id),
-      kind: String(r.kind) as MemoryEntry["kind"],
-      key: String(r.key),
-      value: String(r.value),
-      source: String(r.source),
-      evidence: r.evidence as Record<string, unknown>,
-      createdAt: iso(r.created_at),
-    }));
+        .sql`SELECT id,kind,key,value,source,provenance,verification_status,use_in_generation,version,supersedes_id,evidence,archived_at,created_at,updated_at
+          FROM business_memory WHERE site_id=${siteId} AND archived_at IS NULL
+          ${usableOnly ? this.sql`AND verification_status='CONFIRMED' AND use_in_generation=true` : this.sql``}
+          ORDER BY created_at DESC LIMIT 200`
+    ).map(memoryRow);
+  }
+  async memoryHistory(siteId: string) {
+    return (
+      await this
+        .sql`SELECT id,kind,key,value,source,provenance,verification_status,use_in_generation,version,supersedes_id,evidence,archived_at,created_at,updated_at
+          FROM business_memory WHERE site_id=${siteId} ORDER BY key,version DESC,created_at DESC LIMIT 1000`
+    ).map(memoryRow);
   }
   async addMemory(i: {
     siteId: string;
@@ -224,13 +242,61 @@ export class IntelStore {
     key: string;
     value: string;
     source: "OWNER" | "SYSTEM";
+    provenance?:
+      | "USER_CONFIRMED"
+      | "IMPORTED"
+      | "AI_SUGGESTION"
+      | "INFERRED"
+      | "OBSERVED_SYSTEM"
+      | "UNVERIFIED";
+    verificationStatus?: "CONFIRMED" | "UNVERIFIED" | "REJECTED";
+    useInGeneration?: boolean;
     evidence?: unknown;
     userId: string | null;
   }) {
+    const provenance =
+      i.provenance ??
+      (i.source === "OWNER" ? "USER_CONFIRMED" : "OBSERVED_SYSTEM");
+    const verificationStatus =
+      i.verificationStatus ??
+      (i.source === "OWNER" || i.kind === "OUTCOME"
+        ? "CONFIRMED"
+        : "UNVERIFIED");
+    const useInGeneration =
+      verificationStatus === "CONFIRMED" && (i.useInGeneration ?? true);
     const r = await this
-      .sql`INSERT INTO business_memory(id,site_id,org_id,kind,key,value,source,evidence,created_by) VALUES(${crypto.randomUUID()},${i.siteId},${i.orgId},${i.kind},${i.key},${i.value},${i.source},${this.sql.json((i.evidence ?? {}) as never)},${i.userId})
+      .sql`INSERT INTO business_memory(id,site_id,org_id,kind,key,value,source,provenance,verification_status,use_in_generation,evidence,created_by)
+      VALUES(${crypto.randomUUID()},${i.siteId},${i.orgId},${i.kind},${i.key},${i.value},${i.source},${provenance},${verificationStatus},${useInGeneration},${this.sql.json((i.evidence ?? {}) as never)},${i.userId})
       ON CONFLICT (site_id,key) WHERE kind='OUTCOME' DO NOTHING RETURNING id`;
     return r[0] ? String(r[0].id) : null;
+  }
+  async reviseMemory(i: {
+    siteId: string;
+    id: string;
+    value?: string;
+    verificationStatus?: "CONFIRMED" | "UNVERIFIED" | "REJECTED";
+    useInGeneration?: boolean;
+    userId: string;
+  }) {
+    return this.sql.begin(async (sql) => {
+      const current = (
+        await sql`SELECT * FROM business_memory WHERE site_id=${i.siteId} AND id=${i.id} AND archived_at IS NULL FOR UPDATE`
+      )[0];
+      if (!current || current.kind === "OUTCOME") return null;
+      const verificationStatus =
+        i.verificationStatus ?? String(current.verification_status);
+      const useInGeneration =
+        verificationStatus === "CONFIRMED" &&
+        (i.useInGeneration ?? Boolean(current.use_in_generation));
+      const id = crypto.randomUUID();
+      await sql`UPDATE business_memory SET archived_at=now(),updated_at=now() WHERE id=${i.id}`;
+      const next = (
+        await sql`INSERT INTO business_memory
+          (id,site_id,org_id,kind,key,value,source,provenance,verification_status,use_in_generation,version,supersedes_id,evidence,created_by)
+          VALUES(${id},${current.site_id as string},${current.org_id as string},${current.kind as string},${current.key as string},${i.value ?? String(current.value)},'OWNER',${current.provenance as string},${verificationStatus},${useInGeneration},${Number(current.version) + 1},${i.id},${sql.json(current.evidence as never)},${i.userId}) RETURNING *`
+      )[0]!;
+      return memoryRow(next);
+    });
   }
   async archiveMemory(siteId: string, id: string) {
     return (

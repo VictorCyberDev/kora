@@ -342,6 +342,40 @@ d("migration set integrity", () => {
     ).rejects.toThrow(); // focal point stays inside the picture
     await sql.end();
   });
+
+  it("upgrades Business Memory with explicit authority and safe generation defaults", async () => {
+    const { sql } = await freshDb();
+    await applyUpTo(sql, 44);
+    const [user, org, site] = [1, 2, 3].map(() => crypto.randomUUID());
+    await sql`INSERT INTO users(id,email,password_hash,display_name) VALUES(${user!},'memory-upgrade@example.com','h','Memory Owner')`;
+    await sql`INSERT INTO organizations(id,name) VALUES(${org!},'Memory Org')`;
+    await sql`INSERT INTO sites(id,org_id,name,slug) VALUES(${site!},${org!},'Memory Site','memory-site')`;
+    const ownerMemory = crypto.randomUUID();
+    const systemMemory = crypto.randomUUID();
+    await sql`INSERT INTO business_memory(id,site_id,org_id,kind,key,value,source,created_by)
+      VALUES(${ownerMemory},${site!},${org!},'FACT','location','Lagos','OWNER',${user!}),
+            (${systemMemory},${site!},${org!},'FACT','possible_audience','Students','SYSTEM',NULL)`;
+    await applyMigrations(sql);
+    const rows =
+      await sql`SELECT id,provenance,verification_status,use_in_generation,version FROM business_memory ORDER BY id`;
+    expect(rows.find((row) => row.id === ownerMemory)).toMatchObject({
+      provenance: "USER_CONFIRMED",
+      verification_status: "CONFIRMED",
+      use_in_generation: true,
+      version: 1,
+    });
+    expect(rows.find((row) => row.id === systemMemory)).toMatchObject({
+      provenance: "UNVERIFIED",
+      verification_status: "UNVERIFIED",
+      use_in_generation: false,
+      version: 1,
+    });
+    await expect(
+      sql`INSERT INTO business_memory(id,site_id,org_id,kind,key,value,source,provenance,verification_status,use_in_generation,version)
+        VALUES(${crypto.randomUUID()},${site!},${org!},'FACT','bad','bad','SYSTEM','AI_SUGGESTION','TRUST_ME',true,1)`,
+    ).rejects.toThrow(/business_memory_verification_check/);
+    await sql.end();
+  });
 });
 
 const EXPECTED_007_026 =
