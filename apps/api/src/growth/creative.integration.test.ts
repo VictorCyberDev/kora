@@ -605,6 +605,45 @@ d("creative loop over the API", () => {
     expect(status.json.data.paymentsVerified).toBe(false);
     expect(status.json.data.verifiedPaymentCount).toBe(0);
     expect(status.json.data.verifiedPaymentAmountMinorByCurrency).toEqual({});
+    const pilotSite = (
+      await h.call("POST", "/api/sites", {
+        cookie: owner.cookie,
+        body: { orgId: owner.orgId, name: "Pilot Bakery" },
+      })
+    ).json.data;
+    const generated = await h.call(
+      "POST",
+      `/api/sites/${pilotSite.id}/generate`,
+      { cookie: owner.cookie, body: brief },
+    );
+    expect(generated.status).toBe(201);
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${pilotSite.id}/versions/${generated.json.data.version.id}/publish`,
+          { cookie: owner.cookie },
+        )
+      ).status,
+    ).toBe(200);
+    const journeyStatus = await h.call(
+      "GET",
+      `/api/pilot/status?orgId=${owner.orgId}`,
+      { cookie: owner.cookie },
+    );
+    expect(journeyStatus.json.data.observedMilestones.firstProjectAt).toMatch(
+      /^\d{4}-\d{2}-\d{2}T/,
+    );
+    expect(
+      journeyStatus.json.data.observedMilestones.firstPublicationAt,
+    ).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(journeyStatus.json.data.observedActivity.activeDays).toBe(1);
+    expect(journeyStatus.json.data.observedActivity.repeatUseObserved).toBe(
+      false,
+    );
+    expect(
+      journeyStatus.json.data.observedMilestones.firstEnquiryAt,
+    ).toBeNull();
     const plan = (await h.sql`SELECT id FROM plans ORDER BY code LIMIT 1`)[0]!;
     await h.sql`INSERT INTO billing_transactions
       (id, org_id, plan_id, provider, reference, status, amount_minor,

@@ -550,7 +550,36 @@ export function registerCreativeRoutes(app: FastifyInstance, d: CreativeDeps) {
           AND occurred_at>=${enrolledAt}) AS first_export_at,
       (SELECT MIN(published_at) FROM site_versions
         WHERE org_id=${orgId} AND published_at>=${enrolledAt})
-        AS first_publication_at`;
+        AS first_publication_at,
+      (SELECT MIN(created_at) FROM brand_os_versions
+        WHERE org_id=${orgId} AND created_at>=${enrolledAt})
+        AS first_brand_at,
+      (SELECT MIN(last_selected_at) FROM template_discovery_state
+        WHERE org_id=${orgId} AND selected_count>0
+          AND last_selected_at>=${enrolledAt}) AS first_template_selection_at,
+      (SELECT MIN(COALESCE(last_verified_at,updated_at)) FROM domains
+        WHERE org_id=${orgId} AND state='ACTIVE'
+          AND COALESCE(last_verified_at,updated_at)>=${enrolledAt})
+        AS first_domain_at,
+      (SELECT MIN(created_at) FROM leads
+        WHERE org_id=${orgId} AND created_at>=${enrolledAt})
+        AS first_enquiry_at,
+      (SELECT MIN(created_at) FROM campaigns
+        WHERE org_id=${orgId} AND created_at>=${enrolledAt})
+        AS first_campaign_at`;
+    const [activity] =
+      await sql`SELECT count(DISTINCT occurred_at::date)::int AS active_days,
+        min(occurred_at) AS first_activity_at,max(occurred_at) AS last_activity_at
+      FROM (
+        SELECT created_at AS occurred_at FROM site_versions WHERE org_id=${orgId}
+        UNION ALL SELECT created_at FROM creative_documents WHERE org_id=${orgId}
+        UNION ALL SELECT created_at FROM motion_projects WHERE org_id=${orgId}
+        UNION ALL SELECT created_at FROM campaigns WHERE org_id=${orgId}
+        UNION ALL SELECT occurred_at FROM usage_events WHERE org_id=${orgId}
+      ) observed_activity WHERE occurred_at>=${enrolledAt}`;
+    const usage = await sql`SELECT dimension,sum(quantity)::numeric AS quantity
+      FROM usage_events WHERE org_id=${orgId} AND occurred_at>=${enrolledAt}
+      GROUP BY dimension ORDER BY dimension`;
     const payments = await sql`SELECT currency,
         count(*)::int AS verified_count,
         sum(amount_minor)::bigint AS verified_amount_minor,
@@ -588,6 +617,37 @@ export function registerCreativeRoutes(app: FastifyInstance, d: CreativeDeps) {
           firstPublicationAt: evidence?.first_publication_at
             ? z.coerce.date().parse(evidence.first_publication_at).toISOString()
             : null,
+          firstBrandAt: evidence?.first_brand_at
+            ? z.coerce.date().parse(evidence.first_brand_at).toISOString()
+            : null,
+          firstTemplateSelectionAt: evidence?.first_template_selection_at
+            ? z.coerce
+                .date()
+                .parse(evidence.first_template_selection_at)
+                .toISOString()
+            : null,
+          firstDomainAt: evidence?.first_domain_at
+            ? z.coerce.date().parse(evidence.first_domain_at).toISOString()
+            : null,
+          firstEnquiryAt: evidence?.first_enquiry_at
+            ? z.coerce.date().parse(evidence.first_enquiry_at).toISOString()
+            : null,
+          firstCampaignAt: evidence?.first_campaign_at
+            ? z.coerce.date().parse(evidence.first_campaign_at).toISOString()
+            : null,
+        },
+        observedActivity: {
+          activeDays: Number(activity?.active_days ?? 0),
+          repeatUseObserved: Number(activity?.active_days ?? 0) >= 2,
+          firstActivityAt: activity?.first_activity_at
+            ? z.coerce.date().parse(activity.first_activity_at).toISOString()
+            : null,
+          lastActivityAt: activity?.last_activity_at
+            ? z.coerce.date().parse(activity.last_activity_at).toISOString()
+            : null,
+          usageByDimension: Object.fromEntries(
+            usage.map((row) => [String(row.dimension), Number(row.quantity)]),
+          ),
         },
         paymentsVerified: verifiedPaymentCount > 0,
         verifiedPaymentCount,

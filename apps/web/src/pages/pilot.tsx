@@ -16,6 +16,17 @@ type PilotStatus = {
     firstProjectAt: string | null;
     firstExportAt: string | null;
     firstPublicationAt: string | null;
+    firstBrandAt: string | null;
+    firstTemplateSelectionAt: string | null;
+    firstDomainAt: string | null;
+    firstEnquiryAt: string | null;
+    firstCampaignAt: string | null;
+  };
+  observedActivity?: {
+    activeDays: number;
+    repeatUseObserved: boolean;
+    firstActivityAt: string | null;
+    lastActivityAt: string | null;
   };
   observations?: { kind: string; observed_at: string }[];
   paymentsVerified?: boolean;
@@ -145,6 +156,15 @@ function PilotWorkspace({ orgId }: { orgId: string }) {
                   Missing values are not success claims.
                 </p>
                 <dl>
+                  <dt>First approved brand version</dt>
+                  <dd>
+                    {p.observedMilestones?.firstBrandAt ?? "Not observed"}
+                  </dd>
+                  <dt>First premium template selection</dt>
+                  <dd>
+                    {p.observedMilestones?.firstTemplateSelectionAt ??
+                      "Not observed"}
+                  </dd>
                   <dt>First creative project</dt>
                   <dd>
                     {p.observedMilestones?.firstProjectAt ?? "Not observed"}
@@ -156,6 +176,25 @@ function PilotWorkspace({ orgId }: { orgId: string }) {
                   <dt>First website publication</dt>
                   <dd>
                     {p.observedMilestones?.firstPublicationAt ?? "Not observed"}
+                  </dd>
+                  <dt>First active domain</dt>
+                  <dd>
+                    {p.observedMilestones?.firstDomainAt ?? "Not observed"}
+                  </dd>
+                  <dt>First customer enquiry</dt>
+                  <dd>
+                    {p.observedMilestones?.firstEnquiryAt ?? "Not observed"}
+                  </dd>
+                  <dt>First campaign</dt>
+                  <dd>
+                    {p.observedMilestones?.firstCampaignAt ?? "Not observed"}
+                  </dd>
+                  <dt>Observed active days</dt>
+                  <dd>
+                    {p.observedActivity?.activeDays ?? 0}
+                    {p.observedActivity?.repeatUseObserved
+                      ? " — repeat use observed"
+                      : " — repeat use not yet established"}
                   </dd>
                   <dt>Verified paid conversion</dt>
                   <dd>
