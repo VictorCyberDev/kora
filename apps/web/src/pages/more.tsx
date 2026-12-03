@@ -278,6 +278,7 @@ export function DeploymentsPage() {
 
 export function DomainsPage() {
   const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const d = useLoad(() => api("GET", `/api/sites/${id}/domains`), [id]);
   const email = useLoad(
     () => api("GET", `/api/sites/${id}/business-email`),
@@ -288,6 +289,8 @@ export function DomainsPage() {
   const [res, setRes] = useState<J | null>(null);
   const [domainResults, setDomainResults] = useState<J[]>([]);
   const [domainSearchBusy, setDomainSearchBusy] = useState(false);
+  const [selectedDomain, setSelectedDomain] = useState<J | null>(null);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
   const connect = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErr(null);
@@ -327,6 +330,55 @@ export function DomainsPage() {
       setDomainSearchBusy(false);
     }
   };
+  const purchaseDomain = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedDomain) return;
+    setErr(null);
+    setPurchaseBusy(true);
+    const form = new FormData(e.currentTarget);
+    try {
+      const result = await api("POST", `/api/sites/${id}/domains/purchase`, {
+        hostname: selectedDomain.hostname,
+        expectedPriceMinor: selectedDomain.priceMinor,
+        currency: selectedDomain.currency,
+        approvalText: form.get("approvalText"),
+      });
+      window.location.assign(result.checkout.authorizationUrl);
+    } catch (x) {
+      setErr(errText(x));
+      setPurchaseBusy(false);
+    }
+  };
+  const confirmDomainOrder = async (orderId: string) => {
+    setErr(null);
+    setPurchaseBusy(true);
+    try {
+      await api("POST", `/api/domain-orders/${orderId}/confirm`, {});
+      d.reload();
+    } catch (error) {
+      setErr(errText(error));
+    } finally {
+      setPurchaseBusy(false);
+    }
+  };
+  useEffect(() => {
+    const orderId = searchParams.get("domainOrder");
+    if (!orderId) return;
+    setPurchaseBusy(true);
+    void api("POST", `/api/domain-orders/${orderId}/confirm`, {}).then(
+      () => {
+        setErr(null);
+        d.reload();
+        setSearchParams({}, { replace: true });
+        setPurchaseBusy(false);
+      },
+      (error) => {
+        setErr(errText(error));
+        setSearchParams({}, { replace: true });
+        setPurchaseBusy(false);
+      },
+    );
+  }, [searchParams, setSearchParams]);
   const provisionEmail = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setEmailErr(null);
@@ -392,13 +444,30 @@ export function DomainsPage() {
             </form>
             {err && <Notice kind="bad">{err}</Notice>}
             <div className="row">
-              <button className="btn quiet" disabled aria-disabled="true">
+              <button
+                className="btn quiet"
+                disabled={!x.purchase.available}
+                aria-disabled={!x.purchase.available}
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById("domain-search")
+                    ?.scrollIntoView({ behavior: "smooth", block: "center" })
+                }
+              >
                 Buy a domain
               </button>
-              <span className="small muted">{x.purchase.reason}</span>
+              <span className="small muted">
+                {x.purchase.reason ??
+                  "Search a domain, approve the exact live price, then pay securely."}
+              </span>
             </div>
             {x.search?.available && (
-              <form className="stack" onSubmit={searchDomains}>
+              <form
+                id="domain-search"
+                className="stack"
+                onSubmit={searchDomains}
+              >
                 <label>
                   Find a domain
                   <span className="small muted">
@@ -431,7 +500,22 @@ export function DomainsPage() {
                       {domainResults.map((result) => (
                         <tr key={result.hostname}>
                           <td className="mono">{result.hostname}</td>
-                          <td>{result.available ? "Available" : "Taken"}</td>
+                          <td>
+                            {result.available ? "Available" : "Taken"}
+                            {result.available &&
+                              x.purchase.available &&
+                              result.priceMinor != null &&
+                              result.currency && (
+                                <button
+                                  className="btn sm quiet"
+                                  type="button"
+                                  style={{ marginLeft: 8 }}
+                                  onClick={() => setSelectedDomain(result)}
+                                >
+                                  Select
+                                </button>
+                              )}
+                          </td>
                           <td>
                             {result.priceMinor != null && result.currency
                               ? new Intl.NumberFormat(undefined, {
@@ -447,7 +531,70 @@ export function DomainsPage() {
                 )}
               </form>
             )}
+            {selectedDomain && (
+              <form className="card stack" onSubmit={purchaseDomain}>
+                <h4 style={{ margin: 0 }}>Approve domain purchase</h4>
+                <p className="small">
+                  Krevstudio will recheck availability and price before opening
+                  Paystack. Registration begins only after Paystack verifies the
+                  payment server-side. Automatic renewal is off.
+                </p>
+                <p className="mono small">
+                  REGISTER {selectedDomain.hostname} FOR{" "}
+                  {selectedDomain.priceMinor} {selectedDomain.currency}
+                </p>
+                <label>
+                  Type the line above exactly
+                  <input name="approvalText" autoComplete="off" required />
+                </label>
+                <div className="row">
+                  <button className="btn" disabled={purchaseBusy}>
+                    {purchaseBusy ? "Verifying…" : "Continue to payment"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn quiet"
+                    onClick={() => setSelectedDomain(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
+          {x.orders?.length > 0 && (
+            <div className="card stack">
+              <h3>Domain orders</h3>
+              <ul className="timeline">
+                {x.orders.map((order: J) => (
+                  <li key={order.id}>
+                    <strong>{order.hostname}</strong>{" "}
+                    <Status
+                      kind={
+                        order.state === "DNS_REQUIRED"
+                          ? "ok"
+                          : order.state === "FAILED"
+                            ? "bad"
+                            : "wait"
+                      }
+                    >
+                      {order.state.replaceAll("_", " ").toLowerCase()}
+                    </Status>
+                    {order.state === "PAYMENT_PENDING" && (
+                      <button
+                        className="btn sm quiet"
+                        type="button"
+                        disabled={purchaseBusy}
+                        onClick={() => confirmDomainOrder(order.id)}
+                      >
+                        Verify payment
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {x.domains.map((dm: J) => (
             <div className="card stack" key={dm.id}>
               <div className="row between">

@@ -44,6 +44,7 @@ import {
   openproviderProvider,
   registerDomainRoutes,
   systemResolver,
+  type DomainProvider,
   type DnsResolver,
 } from "./domains.js";
 import {
@@ -90,6 +91,7 @@ export interface CreatePlatformOptions {
   payments?: PaymentProvider;
   resolver?: DnsResolver;
   domainFetch?: typeof fetch;
+  domainProvider?: DomainProvider;
   emailProvider?: EmailProvider;
   /** Generated-media providers; defaults to whatever the environment configures. */
   media?: { image: MediaProvider[]; video: MediaProvider[] };
@@ -197,6 +199,8 @@ export function createPlatform(o: CreatePlatformOptions): PlatformRuntime {
     platform,
     ops,
     resolver: o.resolver ?? systemResolver,
+    payments,
+    publicUrl: config.KORA_PUBLIC_URL,
     expectedIndex: async (siteId) => {
       const site = await platform.getSite(siteId);
       const row = site?.publishedVersionId
@@ -210,15 +214,16 @@ export function createPlatform(o: CreatePlatformOptions): PlatformRuntime {
     targetHost,
     providers: [
       entriProvider(config.ENTRI_APPLICATION_ID),
-      openproviderProvider(
-        config.OPENPROVIDER_USERNAME,
-        config.OPENPROVIDER_PASSWORD,
-        {
-          contactHandle: config.OPENPROVIDER_CONTACT_HANDLE,
-          nsGroup: config.OPENPROVIDER_NS_GROUP,
-          baseUrl: config.OPENPROVIDER_BASE_URL,
-        },
-      ),
+      o.domainProvider ??
+        openproviderProvider(
+          config.OPENPROVIDER_USERNAME,
+          config.OPENPROVIDER_PASSWORD,
+          {
+            contactHandle: config.OPENPROVIDER_CONTACT_HANDLE,
+            nsGroup: config.OPENPROVIDER_NS_GROUP,
+            baseUrl: config.OPENPROVIDER_BASE_URL,
+          },
+        ),
     ],
   });
   const emailProvider =

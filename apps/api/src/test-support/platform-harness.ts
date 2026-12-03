@@ -13,7 +13,7 @@ import {
   DEVELOPMENT_PLANS,
   type PaymentProvider,
 } from "../platform/billing.js";
-import type { DnsResolver } from "../platform/domains.js";
+import type { DnsResolver, DomainProvider } from "../platform/domains.js";
 import type { EmailProvider } from "../platform/email-provider.js";
 
 async function freePort(): Promise<number> {
@@ -61,6 +61,7 @@ export async function startHarness(
     payments?: PaymentProvider;
     resolver?: DnsResolver;
     domainFetch?: typeof fetch;
+    domainProvider?: DomainProvider;
     emailProvider?: EmailProvider;
     now?: () => Date;
     media?: { image: MediaProvider[]; video: MediaProvider[] };
@@ -100,6 +101,7 @@ export async function startHarness(
         ...(o.payments ? { payments: o.payments } : {}),
         ...(o.resolver ? { resolver: o.resolver } : {}),
         ...(o.domainFetch ? { domainFetch: o.domainFetch } : {}),
+        ...(o.domainProvider ? { domainProvider: o.domainProvider } : {}),
         ...(o.emailProvider ? { emailProvider: o.emailProvider } : {}),
         ...(o.now ? { now: o.now } : {}),
         ...(o.media ? { media: o.media } : {}),
