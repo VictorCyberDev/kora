@@ -25,6 +25,8 @@ function direction(
       motion: {
         preset: variant === 1 ? "kinetic-type" : "editorial-reveal",
         easing: "ease-out",
+        cameraMove:
+          variant === 0 ? "pan-left" : variant === 1 ? "static" : "push-in",
         travel: variant === 2 ? 0.25 : 0.12,
         scaleFrom: variant === 2 ? 0.88 : 1,
       },
@@ -65,6 +67,7 @@ function direction(
       motion: {
         preset: "product-highlight",
         easing: "ease-in-out",
+        cameraMove: variant === 2 ? "orbit" : "pan-right",
         travel: 0.15,
         scaleFrom: 0.95,
       },
@@ -93,6 +96,7 @@ function direction(
       motion: {
         preset: "brand-motif",
         easing: "ease-out",
+        cameraMove: "pull-out",
         travel: 0.1,
         scaleFrom: 1,
       },
@@ -681,6 +685,32 @@ export function MotionTimelineEditor({
                         <option key={value}>{value}</option>
                       ),
                     )}
+                  </select>
+                </label>
+                <label>
+                  Camera move
+                  <select
+                    value={activeScene.motion.cameraMove ?? "static"}
+                    onChange={(event) =>
+                      updateScene((scene) => ({
+                        ...scene,
+                        motion: {
+                          ...scene.motion,
+                          cameraMove: event.target.value,
+                        },
+                      }))
+                    }
+                  >
+                    {[
+                      "static",
+                      "pan-left",
+                      "pan-right",
+                      "push-in",
+                      "pull-out",
+                      "orbit",
+                    ].map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
                   </select>
                 </label>
               </div>

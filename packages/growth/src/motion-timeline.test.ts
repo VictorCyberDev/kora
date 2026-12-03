@@ -78,6 +78,27 @@ const timeline: MotionTimeline = {
   audio: null,
 };
 
+const brandKit = {
+  logoAssetId: null,
+  colors: {
+    ink: "#17120f",
+    canvas: "#fff7ed",
+    primary: "#7c2d12",
+    primaryText: "#ffffff",
+    accent: "#f59e0b",
+    accentText: "#17120f",
+    muted: "#78716c",
+  },
+  typography: {
+    pairing: "editorial" as const,
+    displayFamily: "Playfair Display",
+    bodyFamily: "Inter",
+  },
+  shape: "soft" as const,
+  voice: { tone: "warm" as const, use: [], avoid: [], language: "en" },
+  imagery: { style: "photo-led" as const, seed: 1 },
+};
+
 describe("Creative M5 motion timeline", () => {
   it("accepts a bounded editable timeline and exposes landscape dimensions", () => {
     expect(MotionTimelineSchema.parse(timeline)).toEqual(timeline);
@@ -214,26 +235,7 @@ describe("Creative M5 motion timeline", () => {
   it("renders deterministic branded frames with timed captions", () => {
     const frame = motionTimelineFrameSvg(
       timeline,
-      {
-        logoAssetId: null,
-        colors: {
-          ink: "#17120f",
-          canvas: "#fff7ed",
-          primary: "#7c2d12",
-          primaryText: "#ffffff",
-          accent: "#f59e0b",
-          accentText: "#17120f",
-          muted: "#78716c",
-        },
-        typography: {
-          pairing: "editorial",
-          displayFamily: "Playfair Display",
-          bodyFamily: "Inter",
-        },
-        shape: "soft",
-        voice: { tone: "warm", use: [], avoid: [], language: "en" },
-        imagery: { style: "photo-led", seed: 1 },
-      },
+      brandKit,
       "Meridian Bakes",
       1,
     );
@@ -243,34 +245,40 @@ describe("Creative M5 motion timeline", () => {
     expect(frame.svg).toContain("Orders are open");
     expect(frame.svg).toContain("#fff7ed");
     expect(
-      motionTimelineFrameSvg(
-        timeline,
-        {
-          logoAssetId: null,
-          colors: {
-            ink: "#17120f",
-            canvas: "#fff7ed",
-            primary: "#7c2d12",
-            primaryText: "#ffffff",
-            accent: "#f59e0b",
-            accentText: "#17120f",
-            muted: "#78716c",
-          },
-          typography: {
-            pairing: "editorial",
-            displayFamily: "Playfair Display",
-            bodyFamily: "Inter",
-          },
-          shape: "soft",
-          voice: { tone: "warm", use: [], avoid: [], language: "en" },
-          imagery: { style: "photo-led", seed: 1 },
-        },
-        "Meridian Bakes",
-        1,
-      ).svg,
+      motionTimelineFrameSvg(timeline, brandKit, "Meridian Bakes", 1).svg,
     ).toBe(frame.svg);
     expect(motionTimelineCaptionsSrt(timeline)).toContain(
       "00:00:00,000 --> 00:00:03,000",
+    );
+  });
+
+  it("renders six camera directions as distinct deterministic transforms", () => {
+    const moves = [
+      "static",
+      "pan-left",
+      "pan-right",
+      "push-in",
+      "pull-out",
+      "orbit",
+    ] as const;
+    const frames = moves.map(
+      (cameraMove) =>
+        motionTimelineFrameSvg(
+          {
+            ...timeline,
+            scenes: timeline.scenes.map((scene) => ({
+              ...scene,
+              motion: { ...scene.motion, cameraMove },
+            })),
+          },
+          brandKit,
+          "Meridian Bakes",
+          1.25,
+        ).svg,
+    );
+    expect(new Set(frames).size).toBe(moves.length);
+    moves.forEach((move, index) =>
+      expect(frames[index]).toContain(`data-camera-move="${move}"`),
     );
   });
 });
