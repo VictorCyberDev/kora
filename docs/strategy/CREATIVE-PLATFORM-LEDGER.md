@@ -33,3 +33,12 @@ This ledger distinguishes source completion from commissioning evidence. Histori
 ## Commissioning rules
 
 An implementation row may move to **VERIFIED COMPLETE** only when its specified database, browser, media, provider or staging evidence is actually observed. Sandbox posting never counts as live provider commissioning, and a queued render never counts as a playable video.
+
+## 2026-12-03 V4 continuation checkpoint
+
+- PR #45 remote head before this tranche: `0aa5b5225eb07cb2668d33f6b86c7f8e92da8289`. Exact-head CI run `46902350272` / run 691: Docker **passed**, browser E2E **passed**, including the 100-template acceptance evidence and Motion Studio encoder; Quality stopped at `docs/integrations/ENVIRONMENT.md` formatting before lint/typecheck/migrations/tests. The formatting defect is repaired locally and requires a new exact-head run.
+- Professional email source now includes the Zoho partner provisioning adapter, explicit paid provisioning/seat approvals, domain ownership checks, SPF/DKIM/DMARC guidance, lifecycle/audit storage, cancellation confirmation and a customer UI. Provider credentials and live delivery commissioning remain external gates.
+- Openprovider source now includes official bearer authentication, live availability/reseller pricing, suggestions, status, renewal and guarded registration. Registration rechecks the exact approved quote and disables autorenew. The customer purchase route remains feature-flagged until a verified payment-to-order contract and controlled provider commissioning exist.
+- Instagram source now includes the official resumable MP4 Reel upload/publish lifecycle with tenant-selected account enforcement and provider permalink retrieval. Image/carousel posting remains a truthful handoff until secure public media delivery is commissioned.
+- Motion source now includes 13 structurally distinct templates covering 12 requested campaign families and six rendered transition behaviors. Human visual acceptance of representative exports is still required.
+- Current launch classification remains conservative: these are implemented/locally verified source capabilities, not staging-, production- or founder-accepted features. January 4 release readiness still depends on exact-head Quality, migration and integration acceptance; template visual review; payment and provider commissioning; staging/production authorization; backup/rollback evidence; and real consenting pilot businesses.

@@ -213,6 +213,11 @@ export function createPlatform(o: CreatePlatformOptions): PlatformRuntime {
       openproviderProvider(
         config.OPENPROVIDER_USERNAME,
         config.OPENPROVIDER_PASSWORD,
+        {
+          contactHandle: config.OPENPROVIDER_CONTACT_HANDLE,
+          nsGroup: config.OPENPROVIDER_NS_GROUP,
+          baseUrl: config.OPENPROVIDER_BASE_URL,
+        },
       ),
     ],
   });

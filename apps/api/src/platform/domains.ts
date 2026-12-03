@@ -52,14 +52,23 @@ export interface DomainSearchResult {
 export interface DomainProvider {
   readonly name: string;
   readonly configured: boolean;
+  readonly purchaseConfigured: boolean;
   searchAvailability(query: string): Promise<DomainSearchResult[]>;
   suggest(query: string): Promise<DomainSearchResult[]>;
   /** Registration spends money: callers must hold an explicit, recorded approval. */
   purchase(
     hostname: string,
-    approval: { approvedBy: string; approvedAt: string },
+    approval: {
+      approvedBy: string;
+      approvedAt: string;
+      expectedPriceMinor: number;
+      currency: string;
+    },
   ): Promise<{ registrarReference: string }>;
-  renew(hostname: string): Promise<void>;
+  renew(
+    hostname: string,
+    approval: { approvedBy: string; approvedAt: string },
+  ): Promise<void>;
   status(
     hostname: string,
   ): Promise<{ registrarState: string; expiresAt: string | null }>;
@@ -71,6 +80,7 @@ const unconfigured = (name: string, reason: string): DomainProvider => {
   return {
     name,
     configured: false,
+    purchaseConfigured: false,
     searchAvailability: fail("searchAvailability"),
     suggest: fail("suggest"),
     purchase: fail("purchase"),
@@ -86,16 +96,268 @@ export const entriProvider = (applicationId?: string): DomainProvider =>
       ? "Entri credentials are present but the Entri flow has not been verified against their sandbox."
       : "ENTRI_APPLICATION_ID is not set.",
   );
+type OpenproviderEnvelope<T> = {
+  code?: number;
+  desc?: string;
+  data?: T;
+};
+
+type OpenproviderOptions = {
+  username?: string | undefined;
+  password?: string | undefined;
+  contactHandle?: string | undefined;
+  nsGroup?: string | undefined;
+  baseUrl?: string | undefined;
+  fetchImpl?: typeof fetch | undefined;
+  now?: (() => number) | undefined;
+};
+
+const splitRegistrableName = (hostname: string) => {
+  const normalized = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\.+|\.+$/g, "");
+  const dot = normalized.indexOf(".");
+  if (dot < 1 || dot === normalized.length - 1)
+    throw new HttpError(
+      422,
+      "invalid_hostname",
+      "Enter a registrable domain such as example.com.",
+    );
+  return {
+    name: normalized.slice(0, dot),
+    extension: normalized.slice(dot + 1),
+  };
+};
+
+/**
+ * Official Openprovider REST adapter. Credentials are exchanged for a short-lived bearer token;
+ * token and password are kept process-local and never returned to callers or written to storage.
+ */
+export class OpenproviderDomainProvider implements DomainProvider {
+  readonly name = "openprovider";
+  readonly configured: boolean;
+  readonly purchaseConfigured: boolean;
+  private token: { value: string; expiresAt: number } | null = null;
+  private readonly baseUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly now: () => number;
+
+  constructor(private readonly options: OpenproviderOptions) {
+    this.configured = Boolean(options.username && options.password);
+    this.purchaseConfigured = Boolean(
+      this.configured && options.contactHandle && options.nsGroup,
+    );
+    this.baseUrl = (
+      options.baseUrl ?? "https://api.openprovider.eu/v1"
+    ).replace(/\/$/, "");
+    if (new URL(this.baseUrl).protocol !== "https:")
+      throw new Error("Openprovider API must use HTTPS.");
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.now = options.now ?? Date.now;
+  }
+
+  private async login() {
+    if (!this.configured)
+      throw new NotConfigured(
+        "authentication",
+        "OPENPROVIDER_USERNAME / OPENPROVIDER_PASSWORD are not set.",
+      );
+    if (this.token && this.token.expiresAt > this.now())
+      return this.token.value;
+    const response = await this.fetchImpl(`${this.baseUrl}/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        username: this.options.username,
+        password: this.options.password,
+        ip: "0.0.0.0",
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const body = (await response.json()) as OpenproviderEnvelope<{
+      token?: string;
+    }>;
+    if (!response.ok || body.code !== 0 || !body.data?.token)
+      throw new Error(
+        `Openprovider authentication failed: ${body.desc ?? response.status}`,
+      );
+    this.token = {
+      value: body.data.token,
+      // Openprovider tokens are short lived; conservative caching also avoids repeated login rate limits.
+      expiresAt: this.now() + 45 * 60_000,
+    };
+    return this.token.value;
+  }
+
+  private async api<T>(path: string, init: RequestInit = {}) {
+    const token = await this.login();
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        ...init.headers,
+      },
+      signal: AbortSignal.timeout(20_000),
+    });
+    const body = (await response.json()) as OpenproviderEnvelope<T>;
+    if (!response.ok || body.code !== 0 || !body.data)
+      throw new Error(
+        `Openprovider request failed: ${body.desc ?? response.status}`,
+      );
+    return body.data;
+  }
+
+  async searchAvailability(query: string): Promise<DomainSearchResult[]> {
+    const clean = query.trim().toLowerCase().replace(/\s+/g, "-");
+    const domains = clean.includes(".")
+      ? [splitRegistrableName(clean)]
+      : ["com", "net", "org", "co", "ng"].map((extension) => ({
+          name: clean,
+          extension,
+        }));
+    const data = await this.api<{
+      results?: Array<{
+        domain?: string;
+        status?: string;
+        price?: { reseller?: { price?: number; currency?: string } };
+      }>;
+    }>("/domains/check", {
+      method: "POST",
+      body: JSON.stringify({ domains, with_price: true }),
+    });
+    return (data.results ?? []).map((result) => {
+      const price = result.price?.reseller;
+      return {
+        hostname: String(result.domain ?? "").toLowerCase(),
+        available: result.status?.toLowerCase() === "free",
+        priceMinor:
+          typeof price?.price === "number"
+            ? Math.round(price.price * 100)
+            : null,
+        currency: price?.currency?.toUpperCase() ?? null,
+      };
+    });
+  }
+
+  async suggest(query: string): Promise<DomainSearchResult[]> {
+    const data = await this.api<{ results?: Array<{ name?: string }> }>(
+      "/domains/suggest-name",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: query.trim(),
+          language: "eng",
+          limit: 8,
+          sensitive: true,
+          tlds: ["com", "net", "org", "co", "ng"],
+        }),
+      },
+    );
+    const names = (data.results ?? [])
+      .map((result) => result.name)
+      .filter((name): name is string => Boolean(name))
+      .slice(0, 8);
+    if (!names.length) return [];
+    const checked = await Promise.all(
+      names.map((name) => this.searchAvailability(name)),
+    );
+    return checked.flat();
+  }
+
+  async purchase(
+    hostname: string,
+    approval: {
+      approvedBy: string;
+      approvedAt: string;
+      expectedPriceMinor: number;
+      currency: string;
+    },
+  ) {
+    if (!this.options.contactHandle || !this.options.nsGroup)
+      throw new NotConfigured(
+        "purchase",
+        "OPENPROVIDER_CONTACT_HANDLE / OPENPROVIDER_NS_GROUP are required for registration.",
+      );
+    if (!approval.approvedBy || !approval.approvedAt)
+      throw new Error(
+        "A recorded owner approval is required before registration.",
+      );
+    const [quote] = await this.searchAvailability(hostname);
+    if (!quote?.available)
+      throw new Error("The domain is no longer available.");
+    if (
+      quote.priceMinor !== approval.expectedPriceMinor ||
+      quote.currency !== approval.currency.toUpperCase()
+    )
+      throw new Error(
+        "The registrar price changed; request a new owner approval.",
+      );
+    const domain = splitRegistrableName(hostname);
+    const data = await this.api<{ id?: number; status?: string }>("/domains", {
+      method: "POST",
+      body: JSON.stringify({
+        domain,
+        owner_handle: this.options.contactHandle,
+        admin_handle: this.options.contactHandle,
+        billing_handle: this.options.contactHandle,
+        tech_handle: this.options.contactHandle,
+        ns_group: this.options.nsGroup,
+        period: 1,
+        unit: "y",
+        autorenew: "off",
+      }),
+    });
+    if (!data.id)
+      throw new Error("Openprovider did not return a registration id.");
+    return { registrarReference: String(data.id) };
+  }
+
+  private async providerStatus(hostname: string) {
+    const domain = splitRegistrableName(hostname);
+    return this.api<{
+      id?: number;
+      status?: string;
+      renewal_date?: string;
+      expiration_date?: string;
+    }>(
+      `/domains/0?domain.name=${encodeURIComponent(domain.name)}&domain.extension=${encodeURIComponent(domain.extension)}`,
+    );
+  }
+
+  async renew(
+    hostname: string,
+    approval: { approvedBy: string; approvedAt: string },
+  ) {
+    if (!approval.approvedBy || !approval.approvedAt)
+      throw new Error("A recorded owner approval is required before renewal.");
+    const current = await this.providerStatus(hostname);
+    if (!current.id) throw new Error("Registrar domain id was not found.");
+    await this.api(`/domains/${current.id}/renew`, {
+      method: "POST",
+      body: JSON.stringify({ id: current.id, period: 1 }),
+    });
+  }
+
+  async status(hostname: string) {
+    const current = await this.providerStatus(hostname);
+    const date = current.renewal_date || current.expiration_date;
+    return {
+      registrarState: current.status ?? "UNKNOWN",
+      expiresAt: date
+        ? new Date(date.replace(" ", "T") + "Z").toISOString()
+        : null,
+    };
+  }
+}
+
 export const openproviderProvider = (
   username?: string,
   password?: string,
+  options: Omit<OpenproviderOptions, "username" | "password"> = {},
 ): DomainProvider =>
-  unconfigured(
-    "openprovider",
-    username && password
-      ? "Openprovider credentials are present but the registrar flow has not been verified against their sandbox."
-      : "OPENPROVIDER_USERNAME / OPENPROVIDER_PASSWORD are not set.",
-  );
+  new OpenproviderDomainProvider({ ...options, username, password });
 
 export interface DnsResolver {
   resolveCname(h: string): Promise<string[]>;
@@ -216,7 +478,23 @@ export class DomainService {
     return this.d.providers.map((p) => ({
       name: p.name,
       configured: p.configured,
+      purchaseConfigured: p.purchaseConfigured,
     }));
+  }
+  private configuredProvider() {
+    const provider = this.d.providers.find((candidate) => candidate.configured);
+    if (!provider)
+      throw new NotConfigured(
+        "searchAvailability",
+        "No domain registrar is configured.",
+      );
+    return provider;
+  }
+  search(query: string) {
+    return this.configuredProvider().searchAvailability(query);
+  }
+  suggest(query: string) {
+    return this.configuredProvider().suggest(query);
   }
   async list(siteId: string) {
     return (
@@ -407,17 +685,30 @@ export function registerDomainRoutes(
       "VIEWER",
     );
     const domains = await d.domains.list(site.id);
+    const providers = d.domains.providerStatus();
+    const searchProvider = providers.find((provider) => provider.configured);
+    const purchaseProvider = providers.find(
+      (provider) => provider.purchaseConfigured,
+    );
     return {
       data: {
         domains: domains.map((x) => ({
           ...x,
           record: requiredRecord(x.hostname, x.target),
         })),
-        providers: d.domains.providerStatus(),
+        providers,
+        search: {
+          available: Boolean(searchProvider),
+          provider: searchProvider?.name ?? null,
+          reason: searchProvider
+            ? null
+            : "Connect a registrar account to search live availability and pricing.",
+        },
         purchase: {
           available: false,
-          reason:
-            "No domain registrar is configured. You can connect a domain you already own.",
+          reason: purchaseProvider
+            ? "Registration is feature-flagged until customer payment verification and registrar commissioning are complete."
+            : "Registrar registration contacts are not configured. You can connect a domain you already own.",
         },
       },
     };
@@ -478,21 +769,14 @@ export function registerDomainRoutes(
     const q = z
       .object({ query: z.string().trim().min(2).max(63) })
       .parse(req.body).query;
-    const provider = d.domains.providerStatus().find((p) => p.configured);
-    if (!provider)
-      throw new HttpError(
-        501,
-        "not_configured",
-        "No domain registrar is configured, so Kora cannot search or sell domains yet.",
-      );
-    return notConfigured(req, () =>
-      Promise.reject(
-        new NotConfigured(
-          "searchAvailability",
-          `${q}: registrar integration is not verified.`,
-        ),
-      ),
-    );
+    return notConfigured(req, () => d.domains.search(q));
+  });
+  app.post("/api/sites/:id/domains/suggest", async (req) => {
+    await siteFor(req, z.object({ id: uuid }).parse(req.params).id, "VIEWER");
+    const q = z
+      .object({ query: z.string().trim().min(2).max(63) })
+      .parse(req.body).query;
+    return notConfigured(req, () => d.domains.suggest(q));
   });
   app.post("/api/sites/:id/domains/purchase", async (req) => {
     await siteFor(req, z.object({ id: uuid }).parse(req.params).id, "ADMIN");

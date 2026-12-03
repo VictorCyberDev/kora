@@ -286,6 +286,8 @@ export function DomainsPage() {
   const [err, setErr] = useState<string | null>(null);
   const [emailErr, setEmailErr] = useState<string | null>(null);
   const [res, setRes] = useState<J | null>(null);
+  const [domainResults, setDomainResults] = useState<J[]>([]);
+  const [domainSearchBusy, setDomainSearchBusy] = useState(false);
   const connect = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErr(null);
@@ -307,6 +309,22 @@ export function DomainsPage() {
       d.reload();
     } catch (x) {
       setErr(errText(x));
+    }
+  };
+  const searchDomains = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setErr(null);
+    setDomainSearchBusy(true);
+    try {
+      const response = await api("POST", `/api/sites/${id}/domains/search`, {
+        query: new FormData(e.currentTarget).get("query"),
+      });
+      setDomainResults(response.data ?? []);
+    } catch (x) {
+      setErr(errText(x));
+      setDomainResults([]);
+    } finally {
+      setDomainSearchBusy(false);
     }
   };
   const provisionEmail = async (e: FormEvent<HTMLFormElement>) => {
@@ -379,6 +397,56 @@ export function DomainsPage() {
               </button>
               <span className="small muted">{x.purchase.reason}</span>
             </div>
+            {x.search?.available && (
+              <form className="stack" onSubmit={searchDomains}>
+                <label>
+                  Find a domain
+                  <span className="small muted">
+                    Live availability and registrar pricing via{" "}
+                    {x.search.provider}
+                  </span>
+                  <div className="row">
+                    <input
+                      className="grow"
+                      name="query"
+                      placeholder="meridianbakes or meridianbakes.com"
+                      minLength={2}
+                      required
+                    />
+                    <button className="btn" disabled={domainSearchBusy}>
+                      {domainSearchBusy ? "Checking…" : "Search"}
+                    </button>
+                  </div>
+                </label>
+                {domainResults.length > 0 && (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Domain</th>
+                        <th>Availability</th>
+                        <th>Registrar price</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {domainResults.map((result) => (
+                        <tr key={result.hostname}>
+                          <td className="mono">{result.hostname}</td>
+                          <td>{result.available ? "Available" : "Taken"}</td>
+                          <td>
+                            {result.priceMinor != null && result.currency
+                              ? new Intl.NumberFormat(undefined, {
+                                  style: "currency",
+                                  currency: result.currency,
+                                }).format(result.priceMinor / 100)
+                              : "Price unavailable"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </form>
+            )}
           </div>
           {x.domains.map((dm: J) => (
             <div className="card stack" key={dm.id}>
