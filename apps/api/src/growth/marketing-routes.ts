@@ -366,6 +366,111 @@ export function registerMarketingRoutes(
     };
   });
 
+  app.post(
+    "/api/sites/:id/orchestration-runs/:runId/reconcile",
+    async (req) => {
+      const site = await siteFor(req, "MEMBER");
+      const { runId } = z.object({ runId: uuid }).parse(req.params);
+      const run = (
+        await platform.sql`SELECT id,state,created_at FROM orchestration_runs
+          WHERE id=${runId} AND site_id=${site.id} AND org_id=${site.orgId}`
+      )[0];
+      if (!run) throw notFound();
+      if (String(run.state) === "CANCELLED")
+        throw new HttpError(409, "run_cancelled");
+      const startedAt = z.coerce.date().parse(run.created_at);
+      const candidates =
+        await platform.sql`SELECT id,capability FROM orchestration_tasks
+        WHERE run_id=${runId} AND state='READY' ORDER BY position`;
+      const evidenceFor = async (capability: string) => {
+        const recent = async (table: string) => {
+          // Table names are selected only from this closed server-side map.
+          const allowed = new Set([
+            "campaigns",
+            "creative_documents",
+            "calendar_items",
+            "motion_projects",
+            "site_versions",
+          ]);
+          if (!allowed.has(table)) return null;
+          const rows = await platform.sql.unsafe(
+            `SELECT id FROM ${table} WHERE site_id=$1 AND created_at >= $2 ORDER BY created_at DESC LIMIT 1`,
+            [site.id, startedAt],
+          );
+          return rows[0]
+            ? { type: table.replace(/s$/, ""), id: String(rows[0].id) }
+            : null;
+        };
+        if (capability === "Campaign Studio") return recent("campaigns");
+        if (capability === "Graphics Studio" || capability === "Launch Kit")
+          return recent("creative_documents");
+        if (capability === "Content Calendar") return recent("calendar_items");
+        if (capability === "Motion Studio") return recent("motion_projects");
+        if (capability === "Website Studio") return recent("site_versions");
+        if (["BrandOS", "Brand Studio", "Logo Studio"].includes(capability)) {
+          const row = (
+            await platform.sql`SELECT id FROM brand_os_versions
+              WHERE site_id=${site.id} ORDER BY version DESC LIMIT 1`
+          )[0];
+          return row ? { type: "brand_os_version", id: String(row.id) } : null;
+        }
+        if (capability === "Business DNA") {
+          const row = (
+            await platform.sql`SELECT site_id FROM business_profiles
+              WHERE site_id=${site.id}`
+          )[0];
+          return row
+            ? { type: "business_profile", id: String(row.site_id) }
+            : null;
+        }
+        return null;
+      };
+      let accepted = 0;
+      for (const task of candidates) {
+        const evidence = await evidenceFor(String(task.capability));
+        if (!evidence) continue;
+        const changed = (
+          await platform.sql`UPDATE orchestration_tasks SET state='COMPLETED',
+            evidence_type=${evidence.type},evidence_id=${evidence.id},
+            completed_at=${now()},updated_at=${now()}
+            WHERE id=${String(task.id)} AND run_id=${runId} AND state='READY'
+            RETURNING id`
+        )[0];
+        if (!changed) continue;
+        accepted++;
+        await platform.sql`INSERT INTO orchestration_events
+          (id,run_id,org_id,kind,detail) VALUES
+          (${crypto.randomUUID()},${runId},${site.orgId},'TASK_EVIDENCE_ACCEPTED',
+            ${platform.sql.json(asJson({ taskId: String(task.id), ...evidence }))})`;
+      }
+      const tasks = await platform.sql`SELECT id,title,capability,route,state,
+        approval_required,evidence_type,evidence_id,completed_at
+        FROM orchestration_tasks WHERE run_id=${runId} ORDER BY position`;
+      return {
+        data: {
+          id: runId,
+          state: String(run.state),
+          accepted,
+          tasks: tasks.map((task) => ({
+            id: String(task.id),
+            title: String(task.title),
+            capability: String(task.capability),
+            route: String(task.route),
+            state: String(task.state),
+            approvalRequired: Boolean(task.approval_required),
+            evidence:
+              task.evidence_type && task.evidence_id
+                ? {
+                    type: String(task.evidence_type),
+                    id: String(task.evidence_id),
+                  }
+                : null,
+          })),
+        },
+      };
+    },
+  );
+
   app.post("/api/sites/:id/orchestration-runs/:runId/cancel", async (req) => {
     const site = await siteFor(req, "MEMBER");
     const actor = requireUser(req);

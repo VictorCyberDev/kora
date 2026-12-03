@@ -445,6 +445,41 @@ d("voice-first intent and one-truth checks", () => {
         )[0]!.n,
       ),
     ).toBe(0);
+    const day = (offset: number) =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const campaign = await h.call("POST", `/api/sites/${s.id}/campaigns`, {
+      cookie: a.cookie,
+      body: {
+        name: "Orchestrated lunch campaign",
+        offerId: "lunch",
+        channels: ["facebook"],
+        startOn: day(1),
+        endOn: day(7),
+      },
+    });
+    expect(campaign.status).toBe(201);
+    const reconciled = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/reconcile`,
+      { cookie: a.cookie },
+    );
+    expect(reconciled.status).toBe(200);
+    expect(reconciled.json.data.accepted).toBe(2);
+    expect(
+      reconciled.json.data.tasks
+        .filter((task: { state: string }) => task.state === "COMPLETED")
+        .map((task: { evidence: { type: string } }) => task.evidence.type)
+        .sort(),
+    ).toEqual(["campaign", "creative_document"]);
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/reconcile`,
+          { cookie: a.cookie },
+        )
+      ).json.data.accepted,
+    ).toBe(0);
 
     const replayed = await h.call(
       "POST",
@@ -500,10 +535,13 @@ d("voice-first intent and one-truth checks", () => {
     expect(cancelled.json.data.state).toBe("CANCELLED");
     expect(
       (
-        await h.sql`SELECT state FROM orchestration_tasks
-          WHERE run_id=${started.json.data.id}`
-      ).every((task) => String(task.state) === "CANCELLED"),
-    ).toBe(true);
+        await h.sql`SELECT state,count(*)::int AS n FROM orchestration_tasks
+          WHERE run_id=${started.json.data.id} GROUP BY state ORDER BY state`
+      ).map((row) => [String(row.state), Number(row.n)]),
+    ).toEqual([
+      ["CANCELLED", 1],
+      ["COMPLETED", 2],
+    ]);
     await expect(
       h.sql`UPDATE orchestration_events SET kind='RUN_STARTED'
         WHERE run_id=${started.json.data.id}`,

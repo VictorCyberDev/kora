@@ -100,6 +100,22 @@ function TellKrevstudio({ id }: { id: string }) {
       setStarting(false);
     }
   };
+  const reconcile = async () => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const next = await api<J>(
+        "POST",
+        `/api/sites/${id}/orchestration-runs/${run.id}/reconcile`,
+      );
+      setRun({ ...run, ...next });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
   return (
     <section className="card stack" aria-labelledby="tell-h">
       <h2 id="tell-h">Tell Krevstudio what you need</h2>
@@ -191,6 +207,15 @@ function TellKrevstudio({ id }: { id: string }) {
                   </li>
                 ))}
               </ol>
+              <div className="row">
+                <button
+                  className="btn sm ghost"
+                  disabled={starting}
+                  onClick={reconcile}
+                >
+                  Check completed work
+                </button>
+              </div>
             </div>
           )}
         </div>
