@@ -931,9 +931,13 @@ export function KrevCreativeStudio() {
                   setDirectionTouched(true);
                 }}
               >
-                {[0, 1, 2].map((n) => (
+                {[
+                  [0, "Editorial clarity"],
+                  [1, "Cinematic focus"],
+                  [2, "Asymmetric energy"],
+                ].map(([n, label]) => (
                   <option key={n} value={n}>
-                    Concept {n + 1}
+                    {label}
                   </option>
                 ))}
               </select>
