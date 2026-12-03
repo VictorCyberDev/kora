@@ -233,6 +233,170 @@ export function registerMarketingRoutes(
     return { data: plan };
   });
 
+  // A Build/Improve session is a durable, approval-gated handoff into the
+  // existing studios. It coordinates tasks and recovery without giving a
+  // model provider credentials or permission to publish, charge or message.
+  app.post("/api/sites/:id/orchestration-runs", async (req, reply) => {
+    const site = await siteFor(req, "MEMBER");
+    const actor = requireUser(req);
+    const body = z
+      .object({
+        objective: z.string().trim().min(3).max(500),
+        mode: z.enum(["BUILD", "IMPROVE"]),
+        approved: z.literal(true),
+        idempotencyKey: z.string().trim().min(8).max(120),
+      })
+      .strict()
+      .parse(req.body);
+    const gathered = await gather(site);
+    const graph = gathered.inputs ? buildPresenceGraph(gathered.inputs) : null;
+    const approvedBrand = await brandOs.latest(site.id);
+    const plan = planBusinessObjective(body.objective, {
+      hasProfile: Boolean(gathered.profile && gathered.inputs),
+      hasApprovedBrand: Boolean(approvedBrand ?? gathered.kit),
+      hasPublishedWebsite: graph?.distribution.website.published ?? false,
+      hasContactPath: graph?.contact.reachable ?? false,
+    });
+    if (plan.objective === "unknown")
+      throw new HttpError(
+        422,
+        "objective_unclear",
+        "Clarify the business outcome before starting Build or Improve mode.",
+      );
+    const runId = crypto.randomUUID();
+    const state = plan.missing.length > 0 ? "BLOCKED" : "ACTIVE";
+    const inserted = (
+      await platform.sql`INSERT INTO orchestration_runs
+        (id,org_id,site_id,created_by,mode,objective,objective_kind,plan,state,idempotency_key)
+        VALUES (${runId},${site.orgId},${site.id},${actor.userId},${body.mode},
+          ${body.objective},${plan.objective},${platform.sql.json(asJson(plan))},${state},${body.idempotencyKey})
+        ON CONFLICT (org_id,idempotency_key) DO NOTHING RETURNING id`
+    )[0];
+    if (!inserted) {
+      const existing = (
+        await platform.sql`SELECT id,site_id,mode,objective,state,plan FROM orchestration_runs
+          WHERE org_id=${site.orgId} AND idempotency_key=${body.idempotencyKey}`
+      )[0];
+      if (!existing || String(existing.site_id) !== site.id)
+        throw new HttpError(409, "idempotency_key_conflict");
+      if (
+        String(existing.mode) !== body.mode ||
+        String(existing.objective) !== body.objective
+      )
+        throw new HttpError(
+          409,
+          "idempotency_key_conflict",
+          "This idempotency key already belongs to a different orchestration request.",
+        );
+      const rows = await platform.sql`SELECT * FROM orchestration_tasks
+        WHERE run_id=${String(existing.id)} ORDER BY position`;
+      return reply.send({
+        data: {
+          id: String(existing.id),
+          mode: String(existing.mode),
+          state: String(existing.state),
+          plan: existing.plan as unknown,
+          tasks: rows.map((row) => ({
+            id: String(row.id),
+            title: String(row.title),
+            capability: String(row.capability),
+            route: String(row.route),
+            state: String(row.state),
+            approvalRequired: Boolean(row.approval_required),
+          })),
+          replayed: true,
+        },
+      });
+    }
+    const tasks = [];
+    for (const [position, step] of plan.steps.entries()) {
+      const id = crypto.randomUUID();
+      await platform.sql`INSERT INTO orchestration_tasks
+        (id,run_id,org_id,position,title,capability,route,state,approval_required)
+        VALUES (${id},${runId},${site.orgId},${position},${step.title},
+          ${step.capability},${plan.route},${step.status},${step.approvalRequired})`;
+      tasks.push({
+        id,
+        title: step.title,
+        capability: step.capability,
+        route: plan.route,
+        state: step.status,
+        approvalRequired: step.approvalRequired,
+      });
+    }
+    await platform.sql`INSERT INTO orchestration_events
+      (id,run_id,org_id,kind,detail) VALUES
+      (${crypto.randomUUID()},${runId},${site.orgId},
+        ${state === "BLOCKED" ? "RUN_BLOCKED" : "RUN_STARTED"},
+        ${platform.sql.json(asJson({ missing: plan.missing, mode: body.mode }))})`;
+    await platform.audit({
+      orgId: site.orgId,
+      actorUserId: actor.userId,
+      action: "orchestration.run_started",
+      objectType: "orchestration_run",
+      objectId: runId,
+      requestId: req.id,
+      metadata: { mode: body.mode, objective: plan.objective, state },
+    });
+    return reply.code(201).send({
+      data: { id: runId, mode: body.mode, state, plan, tasks, replayed: false },
+    });
+  });
+
+  app.get("/api/sites/:id/orchestration-runs", async (req) => {
+    const site = await siteFor(req, "VIEWER");
+    const runs = await platform.sql`SELECT r.*,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id',t.id,'title',t.title,'capability',t.capability,'route',t.route,
+        'state',t.state,'approvalRequired',t.approval_required,'attempts',t.attempts
+      ) ORDER BY t.position) FROM orchestration_tasks t WHERE t.run_id=r.id),'[]'::jsonb) AS tasks
+      FROM orchestration_runs r WHERE r.site_id=${site.id} AND r.org_id=${site.orgId}
+      ORDER BY r.created_at DESC LIMIT 25`;
+    return {
+      data: runs.map((run) => ({
+        id: String(run.id),
+        mode: String(run.mode),
+        objective: String(run.objective),
+        objectiveKind: String(run.objective_kind),
+        state: String(run.state),
+        plan: run.plan as unknown,
+        tasks: run.tasks as unknown,
+        createdAt: z.coerce.date().parse(run.created_at).toISOString(),
+      })),
+    };
+  });
+
+  app.post("/api/sites/:id/orchestration-runs/:runId/cancel", async (req) => {
+    const site = await siteFor(req, "MEMBER");
+    const actor = requireUser(req);
+    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const cancelled = (
+      await platform.sql`UPDATE orchestration_runs SET state='CANCELLED',
+        cancelled_at=${now()},updated_at=${now()}
+        WHERE id=${runId} AND site_id=${site.id} AND org_id=${site.orgId}
+          AND state IN ('ACTIVE','BLOCKED') RETURNING id`
+    )[0];
+    if (!cancelled)
+      throw new HttpError(
+        409,
+        "run_not_cancellable",
+        "This run cannot be cancelled.",
+      );
+    await platform.sql`UPDATE orchestration_tasks SET state='CANCELLED',updated_at=${now()}
+      WHERE run_id=${runId} AND state NOT IN ('COMPLETED','CANCELLED')`;
+    await platform.sql`INSERT INTO orchestration_events(id,run_id,org_id,kind,detail)
+      VALUES (${crypto.randomUUID()},${runId},${site.orgId},'RUN_CANCELLED','{}'::jsonb)`;
+    await platform.audit({
+      orgId: site.orgId,
+      actorUserId: actor.userId,
+      action: "orchestration.run_cancelled",
+      objectType: "orchestration_run",
+      objectId: runId,
+      requestId: req.id,
+    });
+    return { data: { id: runId, state: "CANCELLED" } };
+  });
+
   // ---- recommendations --------------------------------------------------
   app.post("/api/sites/:id/marketing/refresh", async (req) => {
     const site = await siteFor(req, "MEMBER");

@@ -39,11 +39,14 @@ function TellKrevstudio({ id }: { id: string }) {
   const nav = useNavigate();
   const [text, setText] = useState("");
   const [intent, setIntent] = useState<J | null>(null);
+  const [run, setRun] = useState<J | null>(null);
+  const [starting, setStarting] = useState(false);
   const [listening, setListening] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const Speech = speechCtor();
   const ask = async (t: string) => {
     setErr(null);
+    setRun(null);
     try {
       setIntent(
         await api<J>("POST", `/api/sites/${id}/plan`, { objective: t }),
@@ -75,6 +78,27 @@ function TellKrevstudio({ id }: { id: string }) {
         ? `/app/sites/${id}/today`
         : `/app/sites/${id}/${intent.route}`;
     nav(to === `/app/sites/${id}/health` ? "/app/operations" : to);
+  };
+  const start = async () => {
+    if (!intent) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const mode =
+        intent.objective === "improve_business" ? "IMPROVE" : "BUILD";
+      setRun(
+        await api<J>("POST", `/api/sites/${id}/orchestration-runs`, {
+          objective: text,
+          mode,
+          approved: true,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      );
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
   };
   return (
     <section className="card stack" aria-labelledby="tell-h">
@@ -132,12 +156,41 @@ function TellKrevstudio({ id }: { id: string }) {
           </ol>
           {intent.objective !== "unknown" && (
             <div className="row">
+              <button className="btn sm" disabled={starting} onClick={start}>
+                {starting
+                  ? "Starting…"
+                  : intent.objective === "improve_business"
+                    ? "Approve Improve mode"
+                    : "Approve Build mode"}
+              </button>
               <button className="btn sm" onClick={go}>
-                Open the right workspace
+                Open without a session
               </button>
               <button className="btn sm quiet" onClick={() => setIntent(null)}>
                 No
               </button>
+            </div>
+          )}
+          {run && (
+            <div className="stack" aria-live="polite">
+              <Notice kind={run.state === "BLOCKED" ? "info" : "ok"}>
+                {run.state === "BLOCKED"
+                  ? "The session is saved, but prerequisite facts or approvals must be completed first."
+                  : `${run.mode === "IMPROVE" ? "Improve" : "Build"} session started. No provider action, payment or publication was performed.`}
+              </Notice>
+              <ol className="k-notes">
+                {run.tasks.map((task: J) => (
+                  <li key={task.id}>
+                    <strong>{task.title}</strong>{" "}
+                    <span className="muted">({task.state.toLowerCase()})</span>{" "}
+                    {task.state !== "BLOCKED" && (
+                      <Link to={`/app/sites/${id}/${task.route}`}>
+                        Open {task.capability}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ol>
             </div>
           )}
         </div>

@@ -416,6 +416,100 @@ d("Meridian seven-day campaign acceptance", () => {
 });
 
 d("voice-first intent and one-truth checks", () => {
+  it("starts an idempotent approved orchestration session without performing external actions", async () => {
+    const { a, s } = await ready("orchestration@example.com");
+    const idempotencyKey = "campaign-build-session-001";
+    const body = {
+      objective: "Create a campaign for our lunch offer",
+      mode: "BUILD",
+      approved: true,
+      idempotencyKey,
+    };
+    const started = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs`,
+      { cookie: a.cookie, body },
+    );
+    expect(started.status).toBe(201);
+    expect(started.json.data).toMatchObject({
+      mode: "BUILD",
+      state: "ACTIVE",
+      replayed: false,
+      plan: { objective: "create_campaign", externalActions: [] },
+    });
+    expect(started.json.data.tasks.length).toBeGreaterThan(2);
+    expect(
+      Number(
+        (
+          await h.sql`SELECT count(*)::int AS n FROM publish_jobs WHERE site_id=${s.id}`
+        )[0]!.n,
+      ),
+    ).toBe(0);
+
+    const replayed = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs`,
+      { cookie: a.cookie, body },
+    );
+    expect(replayed.status).toBe(200);
+    expect(replayed.json.data.id).toBe(started.json.data.id);
+    expect(replayed.json.data.replayed).toBe(true);
+    expect(
+      (
+        await h.call("POST", `/api/sites/${s.id}/orchestration-runs`, {
+          cookie: a.cookie,
+          body: { ...body, objective: "Create a video for lunch" },
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      Number(
+        (
+          await h.sql`SELECT count(*)::int AS n FROM orchestration_runs
+            WHERE site_id=${s.id}`
+        )[0]!.n,
+      ),
+    ).toBe(1);
+
+    const listed = await h.call(
+      "GET",
+      `/api/sites/${s.id}/orchestration-runs`,
+      { cookie: a.cookie },
+    );
+    expect(listed.status).toBe(200);
+    expect(listed.json.data[0].tasks).toHaveLength(
+      started.json.data.tasks.length,
+    );
+    const outsider = await h.signup(
+      "orchestration-outsider@example.com",
+      "Outside",
+    );
+    expect(
+      (
+        await h.call("GET", `/api/sites/${s.id}/orchestration-runs`, {
+          cookie: outsider.cookie,
+        })
+      ).status,
+    ).toBe(404);
+
+    const cancelled = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/cancel`,
+      { cookie: a.cookie },
+    );
+    expect(cancelled.json.data.state).toBe("CANCELLED");
+    expect(
+      (
+        await h.sql`SELECT state FROM orchestration_tasks
+          WHERE run_id=${started.json.data.id}`
+      ).every((task) => String(task.state) === "CANCELLED"),
+    ).toBe(true);
+    await expect(
+      h.sql`UPDATE orchestration_events SET kind='RUN_STARTED'
+        WHERE run_id=${started.json.data.id}`,
+    ).rejects.toThrow(/append-only/);
+  });
+
   it("interprets text into a confirmable route and flags queued posts about an ended offer", async () => {
     const { a, s } = await ready("mk4@example.com");
     const r = await h.call("POST", `/api/sites/${s.id}/intent`, {
