@@ -16,13 +16,13 @@ A human contact-sheet review confirmed that the sources render cleanly, remain l
 
 ## Acceptance decision
 
-| Gate | Status |
-| --- | --- |
-| Editable vector sources and real browser rasterization | Verified on the prior 55-source head |
-| CTA/headline collision gate | Locally verified by 33 focused API tests; expanded exact-head browser run pending |
-| Approved-logo propagation | Verified on the prior cohort; 25-industry matrix pending exact-head CI |
-| All 25 industry Launch Kit examples | Implemented; exact-head CI pending |
-| Premium composition and imagery | **Not verified** |
-| Human acceptance of all expanded exports | **Not verified** |
+| Gate                                                   | Status                                                                            |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| Editable vector sources and real browser rasterization | Verified on the prior 55-source head                                              |
+| CTA/headline collision gate                            | Locally verified by 33 focused API tests; expanded exact-head browser run pending |
+| Approved-logo propagation                              | Verified on the prior cohort; 25-industry matrix pending exact-head CI            |
+| All 25 industry Launch Kit examples                    | Implemented; exact-head CI pending                                                |
+| Premium composition and imagery                        | **Not verified**                                                                  |
+| Human acceptance of all expanded exports               | **Not verified**                                                                  |
 
 The Release C graphics gate remains open. Passing the expanded matrix will establish functional coverage, not subjective premium quality. The new 150-source artifact must be inspected and the repetitive composition/media findings must be resolved or explicitly accepted before launch.

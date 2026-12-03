@@ -24,14 +24,14 @@ This record separates browser correctness from subjective premium-design approva
 
 ## Acceptance decision
 
-| Gate | Status | Evidence |
-| --- | --- | --- |
-| 100 executable templates | Locally and CI verified on prior head | SiteSpec template benchmark and run `47012670969` |
-| 300 responsive browser renders | CI verified on prior head | `krevstudio-rendered-acceptance` artifact |
-| Coherent industry benchmark briefs | Implemented; exact-head CI pending | `e2e/template-catalogue-acceptance.spec.ts` |
-| Mobile centered-masthead repair | Locally verified; exact-head browser evidence pending | SiteSpec unit test and renderer CSS |
-| One desktop/mobile human first-screen review per industry | Reviewed with findings | 50-capture contact sheets derived from the run artifact |
-| Full-page premium approval for all 100 | **Not verified** | Requires current-head artifact review and founder/human sign-off |
-| Published-render parity for all 100 | **Not verified** | Current acceptance covers the production renderer but not 100 persisted public publications |
+| Gate                                                      | Status                                                | Evidence                                                                                    |
+| --------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 100 executable templates                                  | Locally and CI verified on prior head                 | SiteSpec template benchmark and run `47012670969`                                           |
+| 300 responsive browser renders                            | CI verified on prior head                             | `krevstudio-rendered-acceptance` artifact                                                   |
+| Coherent industry benchmark briefs                        | Implemented; exact-head CI pending                    | `e2e/template-catalogue-acceptance.spec.ts`                                                 |
+| Mobile centered-masthead repair                           | Locally verified; exact-head browser evidence pending | SiteSpec unit test and renderer CSS                                                         |
+| One desktop/mobile human first-screen review per industry | Reviewed with findings                                | 50-capture contact sheets derived from the run artifact                                     |
+| Full-page premium approval for all 100                    | **Not verified**                                      | Requires current-head artifact review and founder/human sign-off                            |
+| Published-render parity for all 100                       | **Not verified**                                      | Current acceptance covers the production renderer but not 100 persisted public publications |
 
 The release gate therefore remains open. The next exact-head run must regenerate the 300 observations with coherent industry briefs, after which the new artifact must be inspected before any template is promoted to human-accepted status.
