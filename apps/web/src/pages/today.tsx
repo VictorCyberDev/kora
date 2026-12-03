@@ -45,7 +45,9 @@ function TellKrevstudio({ id }: { id: string }) {
   const ask = async (t: string) => {
     setErr(null);
     try {
-      setIntent(await api<J>("POST", `/api/sites/${id}/intent`, { text: t }));
+      setIntent(
+        await api<J>("POST", `/api/sites/${id}/plan`, { objective: t }),
+      );
     } catch (e) {
       setErr(errText(e));
     }
@@ -109,10 +111,29 @@ function TellKrevstudio({ id }: { id: string }) {
       {intent && (
         <div className="stack" role="status">
           <p>{intent.summary}</p>
-          {intent.intent !== "unknown" && (
+          <p className="small muted">
+            Plan Mode selected {intent.specialists.join(", ")}. Planning does
+            not spend credits or perform an external action.
+          </p>
+          {intent.missing.length > 0 && (
+            <Notice kind="info">
+              Before Build: {intent.missing.join("; ")}.
+            </Notice>
+          )}
+          <ol className="k-notes">
+            {intent.steps.map((step: J) => (
+              <li key={step.id}>
+                <strong>{step.title}</strong>{" "}
+                <span className="muted">
+                  ({step.capability} · {step.status.toLowerCase()})
+                </span>
+              </li>
+            ))}
+          </ol>
+          {intent.objective !== "unknown" && (
             <div className="row">
               <button className="btn sm" onClick={go}>
-                Yes, take me there
+                Open the right workspace
               </button>
               <button className="btn sm quiet" onClick={() => setIntent(null)}>
                 No

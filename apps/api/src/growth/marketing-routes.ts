@@ -18,6 +18,7 @@ import {
   draftContent,
   isBlocked,
   planBundle,
+  planBusinessObjective,
   recommend,
   renderAssetSvg,
   validateDraft,
@@ -199,6 +200,37 @@ export function registerMarketingRoutes(
       .strict()
       .parse(req.body);
     return { data: interpretIntent(b.text) };
+  });
+  app.post("/api/sites/:id/plan", async (req) => {
+    const site = await siteFor(req, "MEMBER");
+    const body = z
+      .object({ objective: z.string().trim().min(3).max(500) })
+      .strict()
+      .parse(req.body);
+    const gathered = await gather(site);
+    const graph = gathered.inputs ? buildPresenceGraph(gathered.inputs) : null;
+    const approvedBrand = await brandOs.latest(site.id);
+    const plan = planBusinessObjective(body.objective, {
+      hasProfile: Boolean(gathered.profile && gathered.inputs),
+      hasApprovedBrand: Boolean(approvedBrand ?? gathered.kit),
+      hasPublishedWebsite: graph?.distribution.website.published ?? false,
+      hasContactPath: graph?.contact.reachable ?? false,
+    });
+    await platform.audit({
+      orgId: site.orgId,
+      actorUserId: requireUser(req).userId,
+      action: "orchestration.planned",
+      objectType: "site",
+      objectId: site.id,
+      requestId: req.id,
+      metadata: {
+        objective: plan.objective,
+        specialists: plan.specialists,
+        missing: plan.missing.length,
+        mode: plan.mode,
+      },
+    });
+    return { data: plan };
   });
 
   // ---- recommendations --------------------------------------------------

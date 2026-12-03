@@ -106,6 +106,10 @@ d("marketing agent", () => {
         policy: { authority: string };
         action: { type: string };
         hypothesis: string;
+        proposedAction: string;
+        dependencies: string[];
+        capabilities: string[];
+        measurementCriteria: string[];
       };
       evidence: unknown[];
     }>;
@@ -114,6 +118,10 @@ d("marketing agent", () => {
     for (const x of recs) {
       expect(x.evidence.length).toBeGreaterThan(0);
       expect(x.rec.hypothesis).toBeTruthy();
+      expect(x.rec.proposedAction).toBeTruthy();
+      expect(x.rec.dependencies.length).toBeGreaterThan(0);
+      expect(x.rec.capabilities.length).toBeGreaterThan(0);
+      expect(x.rec.measurementCriteria.length).toBeGreaterThan(0);
     }
     expect(recs.some((x) => x.rec.rule === "expired_offer")).toBe(true);
     const promo = recs.find((x) => x.rec.rule === "offer_not_promoted")!;
@@ -199,6 +207,7 @@ d("marketing agent", () => {
         `/api/sites/${s.id}/marketing/recommendations/${promo.id}/accept`,
       ],
       ["GET", `/api/sites/${s.id}/marketing/brief`],
+      ["POST", `/api/sites/${s.id}/plan`],
     ] as Array<[string, string]>)
       expect(
         (await h.call(m, p, { cookie: b.cookie })).status,
@@ -434,6 +443,21 @@ d("voice-first intent and one-truth checks", () => {
         })
       ).status,
     ).toBe(400);
+    const plan = await h.call("POST", `/api/sites/${s.id}/plan`, {
+      cookie: a.cookie,
+      body: { objective: "Create a campaign for our lunch offer" },
+    });
+    expect(plan.status).toBe(200);
+    expect(plan.json.data).toMatchObject({
+      mode: "PLAN",
+      objective: "create_campaign",
+      route: "campaigns",
+      requiresApproval: true,
+      externalActions: [],
+      cost: { amountMinor: null },
+    });
+    expect(plan.json.data.specialists.length).toBeLessThanOrEqual(3);
+    expect(plan.json.data.steps.length).toBeGreaterThan(2);
 
     const before = (
       await h.call("GET", `/api/sites/${s.id}/presence`, { cookie: a.cookie })
