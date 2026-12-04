@@ -348,8 +348,8 @@ export function buildCreativeDocument(
           id: uid(),
           x: Math.round(55 + part.x * factor),
           y: Math.round(25 + part.y * factor),
-          width: Math.round(part.width * factor),
-          height: Math.round(part.height * factor),
+          width: Math.max(1, Math.round(part.width * factor)),
+          height: Math.max(1, Math.round(part.height * factor)),
         });
       }
     }

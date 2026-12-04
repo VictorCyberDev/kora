@@ -395,6 +395,50 @@ describe("Krevstudio editable documents", () => {
       `scale(${reused.width / sourcePath.width} ${reused.height / sourcePath.height})`,
     );
   });
+  it("preserves schema-valid bounds when thin approved-logo geometry is reused", () => {
+    for (const logoForm of [
+      "wordmark",
+      "lettermark",
+      "monogram",
+      "geometric",
+      "abstract",
+      "combination",
+      "emblem",
+      "icon",
+    ] as const) {
+      for (const direction of [0, 1, 2]) {
+        const logo = buildCreativeDocument(
+          {
+            kind: "logo",
+            title: `${logoForm} identity`,
+            headline: "Meridian Bakes",
+            logoForm,
+            direction,
+          },
+          brand,
+        );
+        const campaign = buildCreativeDocument(
+          {
+            kind: "flyer",
+            title: "Campaign",
+            headline: "Artisan sourdough",
+            direction,
+          },
+          {
+            ...brand,
+            approvedLogo: { id: crypto.randomUUID(), source: logo },
+          },
+        );
+        expect(
+          campaign.slides[0]!.layers.every(
+            (layer) => layer.width >= 1 && layer.height >= 1,
+          ),
+          `${logoForm}:${direction}`,
+        ).toBe(true);
+        expect(() => creativeDocumentSchema.parse(campaign)).not.toThrow();
+      }
+    }
+  });
   it("honors bounded custom sizes without exceeding source schema", () => {
     const doc = buildCreativeDocument(
       {
