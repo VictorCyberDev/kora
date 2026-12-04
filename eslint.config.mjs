@@ -15,6 +15,7 @@ export default tseslint.config(
       "scripts/live-recovery-check.mjs",
       "scripts/live-creative-check.mjs",
       "scripts/pilot-summary.mjs",
+      "scripts/verify-open-source-adoption.mjs",
       "playwright.config.ts",
       "test-results/**",
       "eslint.config.mjs",
