@@ -138,6 +138,29 @@ function TellKrevstudio({ id }: { id: string }) {
       setStarting(false);
     }
   };
+  const approve = async (taskId: string) => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const task = await api<J>(
+        "POST",
+        `/api/sites/${id}/orchestration-runs/${run.id}/tasks/${taskId}/approve`,
+        { approved: true },
+      );
+      setRun({
+        ...run,
+        state: task.runState,
+        tasks: run.tasks.map((current: J) =>
+          current.id === taskId ? { ...current, ...task } : current,
+        ),
+      });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
   const cancel = async () => {
     if (!run) return;
     setStarting(true);
@@ -228,9 +251,13 @@ function TellKrevstudio({ id }: { id: string }) {
           {run && (
             <div className="stack" aria-live="polite">
               <Notice kind={run.state === "BLOCKED" ? "info" : "ok"}>
-                {run.state === "BLOCKED"
-                  ? "The session is saved, but prerequisite facts or approvals must be completed first."
-                  : `${run.mode === "IMPROVE" ? "Improve" : "Build"} session started. No provider action, payment or publication was performed.`}
+                {run.state === "COMPLETED"
+                  ? "You approved the completed result. The session is preserved with its evidence and audit history."
+                  : run.state === "CANCELLED"
+                    ? "The session was cancelled. Completed artifacts remain available; no pending step will continue."
+                    : run.state === "BLOCKED"
+                      ? "The session is saved, but prerequisite facts or approvals must be completed first."
+                      : `${run.mode === "IMPROVE" ? "Improve" : "Build"} session started. No provider action, payment or publication was performed.`}
               </Notice>
               <ol className="k-notes">
                 {run.tasks.map((task: J) => (
@@ -252,6 +279,16 @@ function TellKrevstudio({ id }: { id: string }) {
                         {Number(task.attempts ?? 0) >= 3
                           ? "Retry limit reached"
                           : "Retry failed step"}
+                      </button>
+                    )}
+                    {task.state === "OWNER_REVIEW" && (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={starting}
+                        onClick={() => void approve(task.id)}
+                      >
+                        Approve result
                       </button>
                     )}
                   </li>

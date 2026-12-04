@@ -549,6 +549,96 @@ export function registerMarketingRoutes(
     },
   );
 
+  app.post(
+    "/api/sites/:id/orchestration-runs/:runId/tasks/:taskId/approve",
+    async (req) => {
+      const site = await siteFor(req, "MEMBER");
+      const actor = requireUser(req);
+      const { runId, taskId } = z
+        .object({ runId: uuid, taskId: uuid })
+        .parse(req.params);
+      z.object({ approved: z.literal(true) })
+        .strict()
+        .parse(req.body);
+      const approved = await platform.inTransaction(async (tx) => {
+        const task = (
+          await tx.sql`SELECT t.id,t.position,t.state,r.state AS run_state
+            FROM orchestration_tasks t JOIN orchestration_runs r
+              ON r.id=t.run_id AND r.org_id=t.org_id
+            WHERE t.id=${taskId} AND t.run_id=${runId} AND t.org_id=${site.orgId}
+              AND r.site_id=${site.id} FOR UPDATE OF t,r`
+        )[0];
+        if (!task) throw notFound();
+        if (String(task.run_state) !== "ACTIVE")
+          throw new HttpError(409, "run_not_active");
+        if (String(task.state) !== "OWNER_REVIEW")
+          throw new HttpError(
+            409,
+            "task_not_approvable",
+            "Only a task awaiting owner review can be approved.",
+          );
+        const pending = Number(
+          (
+            await tx.sql`SELECT count(*)::int AS n FROM orchestration_tasks
+              WHERE run_id=${runId} AND position<${Number(task.position)}
+                AND state<>'COMPLETED'`
+          )[0]?.n ?? 0,
+        );
+        if (pending > 0)
+          throw new HttpError(
+            409,
+            "approval_prerequisites_incomplete",
+            "Complete the preceding work before approving the result.",
+          );
+        const eventId = crypto.randomUUID();
+        await tx.sql`INSERT INTO orchestration_events(id,run_id,org_id,kind,detail)
+          VALUES (${eventId},${runId},${site.orgId},'TASK_OWNER_APPROVED',
+            ${tx.sql.json(asJson({ taskId, actorUserId: actor.userId }))})`;
+        await tx.sql`UPDATE orchestration_tasks SET state='COMPLETED',
+          evidence_type='owner_approval',evidence_id=${eventId},
+          completed_at=${now()},updated_at=${now()}
+          WHERE id=${taskId} AND run_id=${runId} AND org_id=${site.orgId}`;
+        const remaining = Number(
+          (
+            await tx.sql`SELECT count(*)::int AS n FROM orchestration_tasks
+              WHERE run_id=${runId} AND state<>'COMPLETED'`
+          )[0]?.n ?? 0,
+        );
+        if (remaining === 0) {
+          await tx.sql`UPDATE orchestration_runs SET state='COMPLETED',updated_at=${now()}
+            WHERE id=${runId} AND org_id=${site.orgId} AND state='ACTIVE'`;
+          await tx.sql`INSERT INTO orchestration_events(id,run_id,org_id,kind,detail)
+            VALUES (${crypto.randomUUID()},${runId},${site.orgId},'RUN_COMPLETED',
+              ${tx.sql.json(asJson({ approvedTaskId: taskId }))})`;
+        }
+        return {
+          taskState: "COMPLETED" as const,
+          runState:
+            remaining === 0 ? ("COMPLETED" as const) : ("ACTIVE" as const),
+          evidenceId: eventId,
+        };
+      });
+      await platform.audit({
+        orgId: site.orgId,
+        actorUserId: actor.userId,
+        action: "orchestration.task_owner_approved",
+        objectType: "orchestration_task",
+        objectId: taskId,
+        requestId: req.id,
+        metadata: { runId, runState: approved.runState },
+      });
+      return {
+        data: {
+          id: taskId,
+          runId,
+          state: approved.taskState,
+          runState: approved.runState,
+          evidence: { type: "owner_approval", id: approved.evidenceId },
+        },
+      };
+    },
+  );
+
   app.post("/api/sites/:id/orchestration-runs/:runId/cancel", async (req) => {
     const site = await siteFor(req, "MEMBER");
     const actor = requireUser(req);
