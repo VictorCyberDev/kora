@@ -471,6 +471,84 @@ export function registerMarketingRoutes(
     },
   );
 
+  app.post(
+    "/api/sites/:id/orchestration-runs/:runId/tasks/:taskId/retry",
+    async (req) => {
+      const site = await siteFor(req, "MEMBER");
+      const actor = requireUser(req);
+      const { runId, taskId } = z
+        .object({ runId: uuid, taskId: uuid })
+        .parse(req.params);
+      const body = z
+        .object({ reason: z.string().trim().min(3).max(240).optional() })
+        .strict()
+        .parse(req.body ?? {});
+      const task = (
+        await platform.sql`SELECT t.id,t.state,t.attempts,t.last_error,r.state AS run_state
+          FROM orchestration_tasks t JOIN orchestration_runs r
+            ON r.id=t.run_id AND r.org_id=t.org_id
+          WHERE t.id=${taskId} AND t.run_id=${runId} AND t.org_id=${site.orgId}
+            AND r.site_id=${site.id}`
+      )[0];
+      if (!task) throw notFound();
+      if (String(task.run_state) !== "ACTIVE")
+        throw new HttpError(
+          409,
+          "run_not_active",
+          "Only an active orchestration run can retry work.",
+        );
+      if (String(task.state) !== "FAILED")
+        throw new HttpError(
+          409,
+          "task_not_retryable",
+          "Only a failed task can be retried.",
+        );
+      const attempts = Number(task.attempts);
+      if (attempts >= 3)
+        throw new HttpError(
+          409,
+          "task_retry_limit_reached",
+          "This task reached the bounded retry limit. Review the failure before creating a new run.",
+        );
+      const retried = (
+        await platform.sql`UPDATE orchestration_tasks
+          SET state='READY',attempts=attempts+1,last_error=NULL,updated_at=${now()}
+          WHERE id=${taskId} AND run_id=${runId} AND org_id=${site.orgId}
+            AND state='FAILED' AND attempts=${attempts}
+          RETURNING id,state,attempts`
+      )[0];
+      if (!retried) throw new HttpError(409, "task_retry_conflict");
+      await platform.sql`INSERT INTO orchestration_events(id,run_id,org_id,kind,detail)
+        VALUES (${crypto.randomUUID()},${runId},${site.orgId},'TASK_RETRIED',
+          ${platform.sql.json(
+            asJson({
+              taskId,
+              attempt: Number(retried.attempts),
+              priorError: task.last_error ? String(task.last_error) : null,
+              reason: body.reason ?? null,
+            }),
+          )})`;
+      await platform.audit({
+        orgId: site.orgId,
+        actorUserId: actor.userId,
+        action: "orchestration.task_retried",
+        objectType: "orchestration_task",
+        objectId: taskId,
+        requestId: req.id,
+        metadata: { runId, attempt: Number(retried.attempts) },
+      });
+      return {
+        data: {
+          id: taskId,
+          runId,
+          state: String(retried.state),
+          attempts: Number(retried.attempts),
+          retryLimit: 3,
+        },
+      };
+    },
+  );
+
   app.post("/api/sites/:id/orchestration-runs/:runId/cancel", async (req) => {
     const site = await siteFor(req, "MEMBER");
     const actor = requireUser(req);

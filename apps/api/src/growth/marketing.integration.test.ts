@@ -515,6 +515,48 @@ d("voice-first intent and one-truth checks", () => {
     expect(listed.json.data[0].tasks).toHaveLength(
       started.json.data.tasks.length,
     );
+    const retryTask = started.json.data.tasks.find(
+      (task: { state: string }) => task.state === "READY",
+    );
+    if (!retryTask) throw new Error("expected a ready orchestration task");
+    await h.sql`UPDATE orchestration_tasks
+      SET state='FAILED',attempts=2,last_error='temporary renderer failure'
+      WHERE id=${retryTask.id}`;
+    const retried = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/tasks/${retryTask.id}/retry`,
+      {
+        cookie: a.cookie,
+        body: { reason: "Retry after the renderer recovered" },
+      },
+    );
+    expect(retried.status).toBe(200);
+    expect(retried.json.data).toMatchObject({
+      id: retryTask.id,
+      state: "READY",
+      attempts: 3,
+      retryLimit: 3,
+    });
+    expect(
+      Number(
+        (
+          await h.sql`SELECT count(*)::int AS n FROM orchestration_events
+            WHERE run_id=${started.json.data.id} AND kind='TASK_RETRIED'`
+        )[0]!.n,
+      ),
+    ).toBe(1);
+    await h.sql`UPDATE orchestration_tasks SET state='FAILED',last_error='persistent failure'
+      WHERE id=${retryTask.id}`;
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/tasks/${retryTask.id}/retry`,
+          { cookie: a.cookie, body: {} },
+        )
+      ).status,
+    ).toBe(409);
+    await h.sql`UPDATE orchestration_tasks SET state='READY' WHERE id=${retryTask.id}`;
     const outsider = await h.signup(
       "orchestration-outsider@example.com",
       "Outside",
