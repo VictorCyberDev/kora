@@ -116,6 +116,44 @@ function TellKrevstudio({ id }: { id: string }) {
       setStarting(false);
     }
   };
+  const retry = async (taskId: string) => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const task = await api<J>(
+        "POST",
+        `/api/sites/${id}/orchestration-runs/${run.id}/tasks/${taskId}/retry`,
+        { reason: "Owner requested a bounded retry from Today" },
+      );
+      setRun({
+        ...run,
+        tasks: run.tasks.map((current: J) =>
+          current.id === taskId ? { ...current, ...task } : current,
+        ),
+      });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+  const cancel = async () => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const cancelled = await api<J>(
+        "POST",
+        `/api/sites/${id}/orchestration-runs/${run.id}/cancel`,
+      );
+      setRun({ ...run, ...cancelled });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
   return (
     <section className="card stack" aria-labelledby="tell-h">
       <h2 id="tell-h">Tell Krevstudio what you need</h2>
@@ -204,6 +242,18 @@ function TellKrevstudio({ id }: { id: string }) {
                         Open {task.capability}
                       </Link>
                     )}
+                    {task.state === "FAILED" && (
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        disabled={starting || Number(task.attempts ?? 0) >= 3}
+                        onClick={() => void retry(task.id)}
+                      >
+                        {Number(task.attempts ?? 0) >= 3
+                          ? "Retry limit reached"
+                          : "Retry failed step"}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -215,6 +265,15 @@ function TellKrevstudio({ id }: { id: string }) {
                 >
                   Check completed work
                 </button>
+                {["ACTIVE", "BLOCKED"].includes(run.state) && (
+                  <button
+                    className="btn sm quiet"
+                    disabled={starting}
+                    onClick={() => void cancel()}
+                  >
+                    Cancel session
+                  </button>
+                )}
               </div>
             </div>
           )}
