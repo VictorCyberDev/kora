@@ -117,19 +117,19 @@ describe("Krevstudio editable documents", () => {
       ),
     ).toBe(true);
   });
-  it("uses six format-aware composition grammars with safe action regions", () => {
+  it("uses six direction-consistent composition grammars with safe action regions", () => {
     const headline =
       "Artisan sourdough, handmade pastries and celebration cakes";
-    const kinds = [
-      "flyer",
-      "poster",
-      "social",
-      "story",
-      "carousel",
-      "banner",
+    const formats = [
+      ["flyer", 0],
+      ["flyer", 1],
+      ["flyer", 2],
+      ["poster", 0],
+      ["poster", 1],
+      ["poster", 2],
     ] as const;
-    const slides = kinds.map(
-      (kind) =>
+    const slides = formats.map(
+      ([kind, direction]) =>
         buildCreativeDocument(
           {
             kind,
@@ -137,7 +137,7 @@ describe("Krevstudio editable documents", () => {
             headline,
             description: "Made locally for memorable occasions",
             cta: "Contact us",
-            direction: 0,
+            direction,
             slides: 1,
           },
           brand,

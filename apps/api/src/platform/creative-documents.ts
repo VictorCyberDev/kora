@@ -344,24 +344,24 @@ export function buildCreativeDocument(
   const slideCount = request.kind === "carousel" ? request.slides : 1;
   const slides = Array.from({ length: slideCount }, (_, index) => {
     const variant = (request.direction + index) % 3;
-    const kindOffset: Record<CreativeKind, number> = {
-      flyer: 0,
-      poster: 1,
-      social: 2,
-      story: 3,
-      carousel: 4,
-      banner: 5,
-      logo: 0,
-      ad: 3,
-      thumbnail: 4,
-      announcement: 5,
-      event: 1,
-      product: 2,
+    const usesAlternateGrammar: Record<CreativeKind, boolean> = {
+      flyer: false,
+      poster: true,
+      social: false,
+      story: true,
+      carousel: true,
+      banner: false,
+      logo: false,
+      ad: true,
+      thumbnail: true,
+      announcement: false,
+      event: true,
+      product: false,
     };
     const composition =
       request.kind === "logo"
         ? variant
-        : (variant + kindOffset[request.kind]) % 6;
+        : variant + (usesAlternateGrammar[request.kind] ? 3 : 0);
     const darkComposition = composition === 1 || composition === 4;
     const background = darkComposition ? colors.foreground : colors.background;
     const ink = darkComposition ? colors.background : colors.foreground;
