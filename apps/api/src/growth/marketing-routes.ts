@@ -480,10 +480,12 @@ export function registerMarketingRoutes(
         if (capability === "Content Calendar") return recent("calendar_items");
         if (capability === "Motion Studio") {
           const row = (
-            await platform.sql`SELECT id FROM motion_renders
-              WHERE site_id=${site.id} AND status='READY' AND asset_id IS NOT NULL
-                AND created_at >= ${startedAt}
-              ORDER BY updated_at DESC LIMIT 1`
+            await platform.sql`SELECT m.id FROM motion_renders m
+              JOIN usage_reservations u ON u.id=m.usage_reservation_id
+              WHERE m.site_id=${site.id} AND m.status='READY'
+                AND m.asset_id IS NOT NULL AND u.state='CONSUMED'
+                AND m.created_at >= ${startedAt}
+              ORDER BY m.updated_at DESC LIMIT 1`
           )[0];
           return row ? { type: "motion_render", id: String(row.id) } : null;
         }

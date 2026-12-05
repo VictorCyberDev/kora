@@ -245,6 +245,18 @@ function TellKrevstudio({ id }: { id: string }) {
             Plan Mode selected {intent.specialists.join(", ")}. Planning does
             not spend credits or perform an external action.
           </p>
+          {intent.cost.reservations.length > 0 && (
+            <Notice kind="info">
+              Before execution, Krevstudio will atomically reserve{" "}
+              {intent.cost.reservations
+                .map(
+                  (reservation: J) =>
+                    `${reservation.quantity} ${String(reservation.dimension).toLowerCase().replaceAll("_", " ")}`,
+                )
+                .join(", ")}
+              . Nothing is reserved during planning.
+            </Notice>
+          )}
           {intent.missing.length > 0 && (
             <Notice kind="info">
               Before Build: {intent.missing.join("; ")}.

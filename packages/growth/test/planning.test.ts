@@ -27,7 +27,29 @@ describe("business objective planning", () => {
     expect(plan.steps.some((step) => step.status === "BLOCKED")).toBe(true);
     expect(plan.externalActions).toEqual([]);
     expect(plan.cost.amountMinor).toBeNull();
+    expect(plan.cost.reservations).toEqual([]);
     expect(plan.requiresApproval).toBe(true);
     expect(plan.specialists.length).toBeLessThanOrEqual(3);
+  });
+
+  it("declares a bounded render reservation without consuming it in Plan Mode", () => {
+    const plan = planBusinessObjective("Create a promotional video", {
+      hasProfile: true,
+      hasApprovedBrand: true,
+      hasPublishedWebsite: true,
+      hasContactPath: true,
+    });
+    expect(plan.cost).toMatchObject({
+      amountMinor: null,
+      currency: null,
+      reservations: [
+        {
+          dimension: "VIDEO_RENDER",
+          quantity: 1,
+          timing: "BEFORE_EXECUTION",
+        },
+      ],
+    });
+    expect(plan.externalActions).toEqual([]);
   });
 });

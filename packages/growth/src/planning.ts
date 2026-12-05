@@ -47,6 +47,11 @@ export interface BusinessPlan {
     amountMinor: number | null;
     currency: null;
     note: string;
+    reservations: Array<{
+      dimension: "VIDEO_RENDER" | "EXPORT";
+      quantity: number;
+      timing: "BEFORE_EXECUTION";
+    }>;
   };
   externalActions: [];
   requiresApproval: true;
@@ -205,6 +210,16 @@ export function planBusinessObjective(
       approvalRequired: index === contract.capabilities.length - 1,
     }),
   );
+  const reservations: BusinessPlan["cost"]["reservations"] =
+    objective === "create_video"
+      ? [
+          {
+            dimension: "VIDEO_RENDER",
+            quantity: 1,
+            timing: "BEFORE_EXECUTION",
+          },
+        ]
+      : [];
   return {
     mode: "PLAN",
     objective,
@@ -217,7 +232,11 @@ export function planBusinessObjective(
       status: "REQUIRES_BUILD_ESTIMATE",
       amountMinor: null,
       currency: null,
-      note: "Plan Mode does not spend credits. Build estimates provider and media costs before execution.",
+      note:
+        reservations.length > 0
+          ? "Plan Mode does not spend credits. Krevstudio reserves the listed quota atomically immediately before the relevant work executes."
+          : "Plan Mode does not spend credits. Build estimates provider and media costs before execution.",
+      reservations,
     },
     externalActions: [],
     requiresApproval: true,
