@@ -252,6 +252,26 @@ function rectangle(
     radius,
   };
 }
+function ellipse(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  fill: string,
+): GraphicLayer {
+  return {
+    id: uid(),
+    type: "ellipse",
+    x,
+    y,
+    width,
+    height,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    fill,
+  };
+}
 export function buildCreativeDocument(
   rawRequest: z.input<typeof createDocumentSchema>,
   brand: {
@@ -324,9 +344,28 @@ export function buildCreativeDocument(
   const slideCount = request.kind === "carousel" ? request.slides : 1;
   const slides = Array.from({ length: slideCount }, (_, index) => {
     const variant = (request.direction + index) % 3;
-    const background = variant === 1 ? colors.foreground : colors.background;
-    const ink = variant === 1 ? colors.background : colors.foreground;
-    const highlight = variant === 1 ? colors.accent : colors.primary;
+    const kindOffset: Record<CreativeKind, number> = {
+      flyer: 0,
+      poster: 1,
+      social: 2,
+      story: 3,
+      carousel: 4,
+      banner: 5,
+      logo: 0,
+      ad: 3,
+      thumbnail: 4,
+      announcement: 5,
+      event: 1,
+      product: 2,
+    };
+    const composition =
+      request.kind === "logo"
+        ? variant
+        : (variant + kindOffset[request.kind]) % 6;
+    const darkComposition = composition === 1 || composition === 4;
+    const background = darkComposition ? colors.foreground : colors.background;
+    const ink = darkComposition ? colors.background : colors.foreground;
+    const highlight = darkComposition ? colors.accent : colors.primary;
     const header =
       index === 0 ? request.headline : request.description || request.headline;
     const layers: GraphicLayer[] = [];
@@ -599,7 +638,7 @@ export function buildCreativeDocument(
       // Every visible word still comes exclusively from the owner brief.
       const margin = Math.round(width * 0.075);
       const headlineSize = Math.min(100, Math.round(width * 0.082));
-      if (variant === 0) {
+      if (composition === 0) {
         // Editorial: generous paper, a large serif declaration and a fine rule.
         layers.push(rectangle(0, 0, width, 22, highlight));
         const identity = textLayer(
@@ -690,7 +729,7 @@ export function buildCreativeDocument(
             ),
           );
         }
-      } else if (variant === 1) {
+      } else if (composition === 1) {
         // Cinematic: dark surround and a centered typographic composition.
         layers.push(
           rectangle(0, 0, Math.round(width * 0.018), height, highlight),
@@ -766,7 +805,7 @@ export function buildCreativeDocument(
           action.align = "center";
           layers.push(action);
         }
-      } else {
+      } else if (composition === 2) {
         // Asymmetric: a strong color field and a narrow right-hand editorial column.
         const rail = Math.round(width * 0.26);
         const gap = Math.round(width * 0.06);
@@ -850,6 +889,282 @@ export function buildCreativeDocument(
               "700",
             ),
           );
+        }
+      } else if (composition === 3) {
+        // Modular campaign grid: numbered issue marker, split columns and a
+        // deliberately compact action cell. It remains useful without imagery.
+        const gutter = Math.round(width * 0.045);
+        const contentWidth = width - margin * 2;
+        const markerSize = Math.max(58, Math.round(width * 0.095));
+        layers.push(
+          rectangle(margin, margin, markerSize, markerSize, highlight),
+        );
+        const issue = textLayer(
+          String(index + 1).padStart(2, "0"),
+          margin,
+          margin + Math.round(markerSize * 0.18),
+          markerSize,
+          Math.round(markerSize * 0.36),
+          background,
+          "900",
+        );
+        issue.align = "center";
+        layers.push(issue);
+        layers.push(
+          textLayer(
+            brandName.toUpperCase(),
+            margin + markerSize + gutter,
+            margin + Math.round(markerSize * 0.2),
+            contentWidth - markerSize - gutter,
+            27,
+            ink,
+            "700",
+          ),
+        );
+        layers.push(
+          rectangle(margin, Math.round(height * 0.205), contentWidth, 4, ink),
+        );
+        const hasDescription =
+          index === 0 &&
+          !!request.description &&
+          request.description.trim() !== header.trim();
+        const headlineTop = Math.round(height * 0.27);
+        const headlineBottom = Math.round(
+          height * (hasDescription ? 0.54 : request.cta ? 0.76 : 0.93),
+        );
+        const headline = fittedHeadline(
+          header,
+          margin,
+          headlineTop,
+          contentWidth,
+          Math.round(headlineSize * 0.83),
+          ink,
+          "900",
+          headlineBottom - headlineTop,
+        );
+        headline.fontFamily = displayFamily;
+        layers.push(headline);
+        if (hasDescription) {
+          const descriptionTop = Math.max(
+            Math.round(height * 0.575),
+            headlineTop + headline.height + 12,
+          );
+          const descriptionBottom = Math.round(
+            height * (request.cta ? 0.76 : 0.94),
+          );
+          if (descriptionBottom > descriptionTop + 16) {
+            layers.push(
+              fittedHeadline(
+                request.description,
+                margin + Math.round(contentWidth * 0.34),
+                descriptionTop,
+                Math.round(contentWidth * 0.66),
+                28,
+                ink,
+                "400",
+                descriptionBottom - descriptionTop,
+              ),
+            );
+          }
+        }
+        if (request.cta) {
+          const ctaTop = Math.round(height * 0.81);
+          layers.push(rectangle(margin, ctaTop, contentWidth, 3, highlight));
+          layers.push(
+            textLayer(
+              request.cta,
+              margin,
+              ctaTop + 20,
+              contentWidth,
+              28,
+              ink,
+              "700",
+            ),
+          );
+        }
+      } else if (composition === 4) {
+        // Bold poster: an oversized typographic field counterbalanced by an
+        // offset accent slab. It is intentionally dense, not a recolored card.
+        layers.push(
+          rectangle(
+            Math.round(width * 0.73),
+            0,
+            Math.round(width * 0.27),
+            Math.round(height * 0.43),
+            highlight,
+          ),
+        );
+        layers.push(
+          ellipse(
+            Math.round(width * 0.77),
+            Math.round(height * 0.08),
+            Math.round(width * 0.12),
+            Math.round(width * 0.12),
+            background,
+          ),
+        );
+        layers.push(
+          textLayer(
+            brandName.toUpperCase(),
+            margin,
+            Math.round(height * 0.075),
+            Math.round(width * 0.58),
+            26,
+            ink,
+            "700",
+          ),
+        );
+        const hasDescription =
+          index === 0 &&
+          !!request.description &&
+          request.description.trim() !== header.trim();
+        const headlineTop = Math.round(height * 0.23);
+        const headlineBottom = Math.round(
+          height * (hasDescription ? 0.54 : request.cta ? 0.75 : 0.93),
+        );
+        const headline = fittedHeadline(
+          header,
+          margin,
+          headlineTop,
+          width - margin * 1.55,
+          Math.round(headlineSize * 1.04),
+          ink,
+          "900",
+          headlineBottom - headlineTop,
+        );
+        headline.fontFamily = displayFamily;
+        layers.push(headline);
+        if (hasDescription) {
+          const descriptionTop = Math.max(
+            Math.round(height * 0.58),
+            headlineTop + headline.height + 12,
+          );
+          const descriptionBottom = Math.round(
+            height * (request.cta ? 0.76 : 0.94),
+          );
+          if (descriptionBottom > descriptionTop + 16) {
+            layers.push(
+              fittedHeadline(
+                request.description,
+                margin,
+                descriptionTop,
+                Math.round(width * 0.62),
+                29,
+                ink,
+                "400",
+                descriptionBottom - descriptionTop,
+              ),
+            );
+          }
+        }
+        if (request.cta) {
+          const ctaTop = Math.round(height * 0.81);
+          layers.push(
+            rectangle(margin, ctaTop, width - margin * 2, 86, highlight),
+          );
+          layers.push(
+            textLayer(
+              request.cta,
+              margin + 22,
+              ctaTop + 15,
+              width - margin * 2 - 44,
+              29,
+              background,
+              "900",
+            ),
+          );
+        }
+      } else {
+        // Framed catalogue: a precise inset frame, large editorial title and
+        // lower-right information block suited to services and product ranges.
+        const inset = Math.round(width * 0.045);
+        const frameWidth = width - inset * 2;
+        layers.push(rectangle(inset, inset, frameWidth, 5, ink));
+        layers.push(rectangle(inset, height - inset - 5, frameWidth, 5, ink));
+        layers.push(rectangle(inset, inset, 5, height - inset * 2, ink));
+        layers.push(
+          rectangle(width - inset - 5, inset, 5, height - inset * 2, ink),
+        );
+        layers.push(
+          textLayer(
+            brandName.toUpperCase(),
+            margin,
+            Math.round(height * 0.085),
+            width - margin * 2,
+            25,
+            ink,
+            "700",
+          ),
+        );
+        layers.push(
+          rectangle(
+            Math.round(width * 0.67),
+            Math.round(height * 0.1),
+            Math.round(width * 0.18),
+            12,
+            highlight,
+          ),
+        );
+        const hasDescription =
+          index === 0 &&
+          !!request.description &&
+          request.description.trim() !== header.trim();
+        const headlineTop = Math.round(height * 0.27);
+        const headlineBottom = Math.round(
+          height * (hasDescription ? 0.54 : request.cta ? 0.76 : 0.91),
+        );
+        const headline = fittedHeadline(
+          header,
+          margin,
+          headlineTop,
+          Math.round(width * 0.7),
+          Math.round(headlineSize * 0.86),
+          ink,
+          "700",
+          headlineBottom - headlineTop,
+        );
+        headline.fontFamily = displayFamily;
+        layers.push(headline);
+        if (hasDescription) {
+          const descriptionTop = Math.max(
+            Math.round(height * 0.585),
+            headlineTop + headline.height + 12,
+          );
+          const descriptionBottom = Math.round(
+            height * (request.cta ? 0.76 : 0.92),
+          );
+          if (descriptionBottom > descriptionTop + 16) {
+            const description = fittedHeadline(
+              request.description,
+              Math.round(width * 0.37),
+              descriptionTop,
+              width - Math.round(width * 0.37) - margin,
+              27,
+              ink,
+              "400",
+              descriptionBottom - descriptionTop,
+            );
+            description.align = "right";
+            layers.push(description);
+          }
+        }
+        if (request.cta) {
+          const ctaTop = Math.round(height * 0.81);
+          const ctaWidth = Math.round(width * 0.49);
+          layers.push(
+            rectangle(width - margin - ctaWidth, ctaTop, ctaWidth, 84, ink),
+          );
+          const action = textLayer(
+            request.cta,
+            width - margin - ctaWidth + 18,
+            ctaTop + 15,
+            ctaWidth - 36,
+            27,
+            background,
+            "700",
+          );
+          action.align = "right";
+          layers.push(action);
         }
       }
     }

@@ -117,6 +117,64 @@ describe("Krevstudio editable documents", () => {
       ),
     ).toBe(true);
   });
+  it("uses six format-aware composition grammars with safe action regions", () => {
+    const headline =
+      "Artisan sourdough, handmade pastries and celebration cakes";
+    const kinds = [
+      "flyer",
+      "poster",
+      "social",
+      "story",
+      "carousel",
+      "banner",
+    ] as const;
+    const slides = kinds.map(
+      (kind) =>
+        buildCreativeDocument(
+          {
+            kind,
+            title: `${kind} campaign`,
+            headline,
+            description: "Made locally for memorable occasions",
+            cta: "Contact us",
+            direction: 0,
+            slides: 1,
+          },
+          brand,
+        ).slides[0]!,
+    );
+    const normalizedSignatures = slides.map((slide) =>
+      JSON.stringify(
+        slide.layers.map((layer) => [
+          layer.type,
+          Math.round((layer.x / slide.width) * 20),
+          Math.round((layer.y / slide.height) * 20),
+          Math.round((layer.width / slide.width) * 20),
+          Math.round((layer.height / slide.height) * 20),
+          layer.type === "text" ? layer.align : null,
+        ]),
+      ),
+    );
+    expect(new Set(normalizedSignatures).size).toBe(6);
+    for (const slide of slides) {
+      const headlineLayer = slide.layers.find(
+        (layer) =>
+          layer.type === "text" &&
+          layer.text.replace(/\n/g, " ").replace(/\s+/g, " ") === headline,
+      );
+      const ctaLayer = slide.layers.find(
+        (layer) => layer.type === "text" && layer.text === "Contact us",
+      );
+      expect(headlineLayer?.type).toBe("text");
+      expect(ctaLayer?.type).toBe("text");
+      if (headlineLayer?.type !== "text" || ctaLayer?.type !== "text")
+        throw new Error("Required headline/CTA was omitted");
+      expect(headlineLayer.y + headlineLayer.height).toBeLessThan(
+        ctaLayer.y - 12,
+      );
+      expect(ctaLayer.y + ctaLayer.height).toBeLessThanOrEqual(slide.height);
+    }
+  });
   it("fits long owner-supplied headings without losing content", () => {
     const headline =
       "Artisan sourdough, handmade pastries and celebration cakes for important moments";
