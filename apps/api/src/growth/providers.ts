@@ -385,13 +385,18 @@ class OAuthAdapter implements ProviderAdapter {
   }
 
   async publish(t: TokenSet, post: PublishInput): Promise<PublishResult> {
-    if (this.provider !== "facebook")
+    if (this.provider !== "facebook" && this.provider !== "instagram")
       throw new ProviderError(
         501,
         "This provider requires manual handoff in the current deployment.",
       );
     if (!/^\d{5,30}$/.test(post.accountId) || t.accountId !== post.accountId)
-      throw new ProviderError(403, "The selected Page does not match OAuth.");
+      throw new ProviderError(
+        403,
+        `The selected ${this.provider === "facebook" ? "Page" : "Instagram account"} does not match OAuth.`,
+      );
+    if (this.provider === "instagram")
+      return this.publishInstagramReel(t, post);
     if (!post.media || !["image/png", "image/jpeg"].includes(post.media.mime))
       throw new ProviderError(415, "Facebook Page posts need a PNG or JPEG.");
     if (post.media.bytes.length > 10 * 1024 * 1024)
@@ -426,6 +431,132 @@ class OAuthAdapter implements ProviderAdapter {
     return {
       externalId,
       url: `https://www.facebook.com/${externalId.replace("_", "/posts/")}`,
+    };
+  }
+
+  private async publishInstagramReel(
+    t: TokenSet,
+    post: PublishInput,
+  ): Promise<PublishResult> {
+    if (!post.media || post.media.mime !== "video/mp4")
+      throw new ProviderError(
+        415,
+        "Instagram direct publishing currently supports MP4 Reels; images and carousels use the approved handoff flow.",
+      );
+    if (post.media.bytes.length > 300 * 1024 * 1024)
+      throw new ProviderError(413, "The Instagram Reel is larger than 300 MB.");
+
+    // A resumable Reel upload avoids exposing a private tenant asset at a public URL.
+    const create = await this.f(
+      `https://graph.facebook.com/v27.0/${post.accountId}/media`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${t.accessToken}`,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          media_type: "REELS",
+          upload_type: "resumable",
+          caption: post.text.slice(0, 2200),
+        }),
+      },
+    );
+    const created = (await create.json().catch(() => ({}))) as {
+      id?: string;
+      uri?: string;
+      error?: { message?: string };
+    };
+    if (!create.ok || !created.id || !created.uri)
+      throw new ProviderError(
+        create.status,
+        created.error?.message ?? "Instagram did not create the Reel upload.",
+      );
+
+    const upload = await this.f(created.uri, {
+      method: "POST",
+      headers: {
+        authorization: `OAuth ${t.accessToken}`,
+        offset: "0",
+        file_size: String(post.media.bytes.length),
+        "content-type": "application/octet-stream",
+      },
+      body: Uint8Array.from(post.media.bytes),
+    });
+    if (!upload.ok)
+      throw new ProviderError(
+        upload.status,
+        "Instagram rejected the Reel upload.",
+      );
+
+    let ready = false;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const status = await this.f(
+        `https://graph.facebook.com/v27.0/${created.id}?fields=status_code,status`,
+        { headers: { authorization: `Bearer ${t.accessToken}` } },
+      );
+      const payload = (await status.json().catch(() => ({}))) as {
+        status_code?: string;
+        status?: string;
+        error?: { message?: string };
+      };
+      if (!status.ok)
+        throw new ProviderError(
+          status.status,
+          payload.error?.message ?? "Instagram could not read Reel status.",
+        );
+      if (payload.status_code === "FINISHED") {
+        ready = true;
+        break;
+      }
+      if (payload.status_code === "ERROR" || payload.status_code === "EXPIRED")
+        throw new ProviderError(
+          422,
+          payload.status ?? "Instagram could not process the Reel.",
+        );
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (!ready)
+      throw new ProviderError(
+        503,
+        "Instagram is still processing the Reel; Krevstudio will retry safely.",
+      );
+
+    const publish = await this.f(
+      `https://graph.facebook.com/v27.0/${post.accountId}/media_publish`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${t.accessToken}`,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ creation_id: created.id }),
+      },
+    );
+    const published = (await publish.json().catch(() => ({}))) as {
+      id?: string;
+      error?: { message?: string };
+    };
+    if (!publish.ok || !published.id)
+      throw new ProviderError(
+        publish.status,
+        published.error?.message ?? "Instagram did not publish the Reel.",
+      );
+    const permalinkResponse = await this.f(
+      `https://graph.facebook.com/v27.0/${published.id}?fields=permalink`,
+      { headers: { authorization: `Bearer ${t.accessToken}` } },
+    );
+    const permalinkPayload = (await permalinkResponse
+      .json()
+      .catch(() => ({}))) as { permalink?: string };
+    return {
+      externalId: published.id,
+      url:
+        permalinkResponse.ok &&
+        typeof permalinkPayload.permalink === "string" &&
+        permalinkPayload.permalink.startsWith("https://www.instagram.com/")
+          ? permalinkPayload.permalink
+          : null,
     };
   }
 }
@@ -537,9 +668,8 @@ export class ProviderRegistry {
     if (!s || !creds || !this.config.KORA_SECRETS_KEY) return null;
     const adapter = new OAuthAdapter(provider, s, creds, this.f);
     // A live OAuth connection is not proof of posting support. Only the
-    // Facebook Page flow below is commissioned; every other provider remains
-    // handoff-only until its provider-specific media contract is implemented.
-    if (provider !== "facebook")
+    // commissioned Facebook Page and Instagram Reel flows expose publish.
+    if (provider !== "facebook" && provider !== "instagram")
       Object.defineProperty(adapter, "publish", { value: undefined });
     return adapter;
   }

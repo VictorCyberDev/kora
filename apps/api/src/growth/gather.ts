@@ -30,7 +30,7 @@ export const createGatherer = (d: GatherDeps) => async (site: Site) => {
   const rawKit = await growth.latestBrandKit(site.id);
   // The owner's remembered word preferences apply to everything written or checked from here on.
   const mem = d.intel
-    ? voiceFromMemory(await d.intel.memory(site.id))
+    ? voiceFromMemory(await d.intel.memory(site.id, true))
     : { avoid: [], use: [] };
   const kit =
     rawKit && (mem.avoid.length || mem.use.length)

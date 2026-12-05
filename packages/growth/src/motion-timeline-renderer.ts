@@ -148,6 +148,30 @@ export function motionTimelineFrameSvg(
     scene.motion.preset === "product-highlight"
       ? scene.motion.scaleFrom + (1 - scene.motion.scaleFrom) * progress
       : 1;
+  const cameraMove = scene.motion.cameraMove ?? "static";
+  const cameraTravel = scene.motion.travel;
+  const cameraX =
+    cameraMove === "pan-left"
+      ? (1 - progress) * cameraTravel * width * 0.08
+      : cameraMove === "pan-right"
+        ? -(1 - progress) * cameraTravel * width * 0.08
+        : cameraMove === "orbit"
+          ? Math.sin(progress * Math.PI * 2) * cameraTravel * width * 0.035
+          : 0;
+  const cameraY =
+    translate +
+    (cameraMove === "orbit"
+      ? Math.cos(progress * Math.PI * 2) * cameraTravel * height * 0.018
+      : 0);
+  const cameraScale =
+    scale *
+    (cameraMove === "push-in"
+      ? 1 + progress * cameraTravel * 0.12
+      : cameraMove === "pull-out"
+        ? 1 + (1 - progress) * cameraTravel * 0.12
+        : 1);
+  const cameraRotation =
+    cameraMove === "orbit" ? (progress - 0.5) * cameraTravel * 5 : 0;
   const layerSvg = scene.layers
     .map((layer, index) => {
       if (layer.type === "text") return textLayer(layer, kit, width, height);
@@ -183,7 +207,7 @@ export function motionTimelineFrameSvg(
   return {
     width,
     height,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${token(kit, scene.backgroundToken)}"/><g opacity="${transitionProgress.toFixed(3)}" transform="translate(0 ${translate.toFixed(2)}) scale(${scale.toFixed(4)})">${layerSvg}</g>${captions}</svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${token(kit, scene.backgroundToken)}"/><g data-camera-move="${cameraMove}" opacity="${transitionProgress.toFixed(3)}" transform="translate(${cameraX.toFixed(2)} ${cameraY.toFixed(2)}) scale(${cameraScale.toFixed(4)}) rotate(${cameraRotation.toFixed(3)} ${width / 2} ${height / 2})">${layerSvg}</g>${captions}</svg>`,
   };
 }
 

@@ -712,11 +712,20 @@ function VideoTab({ id, facts, o }: { id: string; facts: J; o: J }) {
             value={spec.template}
             onChange={(e) => set("template", e.target.value)}
           >
-            {o.motion.templates.map((t: string) => (
-              <option key={t} value={t}>
-                {t.replace("_", " ")}
-              </option>
-            ))}
+            {(o.motion.templateLibrary ?? o.motion.templates).map(
+              (entry: J) => {
+                const t = typeof entry === "string" ? entry : entry.id;
+                const title =
+                  typeof entry === "string"
+                    ? entry.replaceAll("_", " ")
+                    : entry.label;
+                return (
+                  <option key={t} value={t}>
+                    {title}
+                  </option>
+                );
+              },
+            )}
           </select>
         </label>
         <label>

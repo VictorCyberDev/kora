@@ -41,10 +41,9 @@ test("video-first business creates facts and Brand Kit without creating a websit
   ).toBeVisible();
   await page.getByRole("link", { name: "Create my first video" }).click();
   await expect(page).toHaveURL(/\/create\?tool=video$/);
-  await expect(page.getByRole("button", { name: "Video" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    page.getByRole("button", { name: "Video", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("heading", { name: "From brief to editable timeline" }),
   ).toBeVisible();

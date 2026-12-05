@@ -52,10 +52,12 @@ RUN pnpm install --frozen-lockfile --prod
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-# Video export in Motion Studio needs an encoder. Off by default so the production image build never depends on apt;
-# build with --build-arg WITH_FFMPEG=true to enable it. Without it the app reports video export as unavailable.
-ARG WITH_FFMPEG=false
+# Motion Studio is a production capability, so the release image includes the
+# encoder by default. Minimal deployments may explicitly opt out with
+# --build-arg WITH_FFMPEG=false; the API then reports export as unavailable.
+ARG WITH_FFMPEG=true
 RUN if [ "$WITH_FFMPEG" = "true" ]; then apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*; fi
+ENV KORA_FFMPEG_PATH=/usr/bin/ffmpeg
 COPY --from=deps /app /app
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY --from=build /app/apps/web/dist apps/web/dist

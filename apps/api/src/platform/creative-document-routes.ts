@@ -21,6 +21,7 @@ import {
   creativeDocumentSchema,
   editDocumentSchema,
   renderSlideSvg,
+  renderLogoProofSheetSvg,
   buildCreativeDocument,
 } from "./creative-documents.js";
 
@@ -82,18 +83,17 @@ export function registerCreativeDocumentRoutes(
         .filter((layer) => layer.type === "image")
         .map((layer) => layer.src),
     );
-    if (!urls.length) return;
+    if (!urls.length) return { ...source, approvedPhotoIds: [] };
     const media = await loadOwnerMedia(
       platform.sql,
       siteId,
       mediaBase(publicMediaUrl),
     );
-    const allowed = new Set(
-      media.photos.flatMap((photo) => [
-        photo.url,
-        ...photo.srcset.map((x) => x.url),
-      ]),
-    );
+    const ownership = new Map<string, string>();
+    for (const photo of media.photos)
+      for (const url of [photo.url, ...photo.srcset.map((item) => item.url)])
+        ownership.set(url, photo.id);
+    const allowed = new Set(ownership.keys());
     if (urls.some((url) => !allowed.has(url)))
       throw new HttpError(
         422,
@@ -106,6 +106,29 @@ export function registerCreativeDocumentRoutes(
         "logo_must_be_vector",
         "Approved logos must remain editable vectors.",
       );
+    return {
+      ...source,
+      approvedPhotoIds: [
+        ...new Set(urls.map((url) => ownership.get(url)!).filter(Boolean)),
+      ],
+    };
+  }
+
+  async function approvedPhoto(siteId: string, photoId?: string) {
+    if (!photoId) return null;
+    const media = await loadOwnerMedia(
+      platform.sql,
+      siteId,
+      mediaBase(publicMediaUrl),
+    );
+    const photo = media.photos.find((item) => item.id === photoId);
+    if (!photo)
+      throw new HttpError(
+        422,
+        "unapproved_graphic_asset",
+        "Choose an approved photo from this business's Media Library.",
+      );
+    return photo;
   }
 
   async function siteFor(
@@ -150,6 +173,7 @@ export function registerCreativeDocumentRoutes(
       "MEMBER",
     );
     const request = createDocumentSchema.parse(req.body);
+    const photo = await approvedPhoto(site.id, request.photoId);
     const brand = await brandStore.latest(site.id);
     const approvedLogoId = brand?.brandOs.visual.logoAssetId;
     const logo = approvedLogoId
@@ -174,6 +198,7 @@ export function registerCreativeDocumentRoutes(
             source: creativeDocumentSchema.parse(logo.source),
           }
         : null,
+      approvedPhoto: photo,
     };
     const directions = [0, 1, 2].map((direction) => {
       const source = buildCreativeDocument({ ...request, direction }, identity);
@@ -224,6 +249,7 @@ export function registerCreativeDocumentRoutes(
       "MEMBER",
     );
     const request = createDocumentSchema.parse(req.body);
+    const photo = await approvedPhoto(site.id, request.photoId);
     if (billing) {
       const { entitlements } = await billing.entitlements(site.orgId);
       if (!entitlements.canGenerate)
@@ -268,6 +294,7 @@ export function registerCreativeDocumentRoutes(
       {
         version,
         approvedLogo,
+        approvedPhoto: photo,
         name: brand?.brandOs.name ?? site.name,
         ...(brand
           ? {
@@ -311,14 +338,16 @@ export function registerCreativeDocumentRoutes(
   app.put("/api/sites/:id/creative-documents/:documentId", async (req) => {
     const { id, documentId } = routeIds.parse(req.params);
     const { site, row } = await docFor(req, id, documentId, "MEMBER");
-    const { revision, source } = editDocumentSchema.parse(req.body);
+    const { revision, source: requestedSource } = editDocumentSchema.parse(
+      req.body,
+    );
     if (revision >= 250)
       throw new HttpError(
         429,
         "creative_history_limit",
         "This document has reached its revision limit. Create a new document.",
       );
-    await validateDocumentMedia(site.id, source);
+    const source = await validateDocumentMedia(site.id, requestedSource);
     if (
       source.approvedLogoId !==
       creativeDocumentSchema.parse(row.source).approvedLogoId
@@ -629,6 +658,29 @@ export function registerCreativeDocumentRoutes(
             "Use exports with an authorized connected channel; a prepared package is not a published post.",
         },
       };
+    },
+  );
+  app.get(
+    "/api/sites/:id/creative-documents/:documentId/logo-proof-sheet",
+    async (req, reply) => {
+      const { id, documentId } = routeIds.parse(req.params);
+      const { row } = await docFor(req, id, documentId);
+      const source = creativeDocumentSchema.parse(row.source);
+      if (source.kind !== "logo")
+        throw new HttpError(
+          409,
+          "logo_required",
+          "Proof sheets are available for logo documents.",
+        );
+      const svg = renderLogoProofSheetSvg(source);
+      reply.header("content-type", "image/svg+xml; charset=utf-8");
+      reply.header(
+        "content-disposition",
+        'attachment; filename="krevstudio-logo-proof-sheet.svg"',
+      );
+      reply.header("x-content-type-options", "nosniff");
+      reply.header("cache-control", "private, no-store");
+      return reply.send(svg);
     },
   );
   app.get(

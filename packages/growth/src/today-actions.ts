@@ -18,6 +18,7 @@ export interface TodayAction {
   weight: number;
   to: string;
   expectedOutcome: string;
+  priority: "critical" | "high" | "normal";
   state: "RECOMMENDED";
   evidence: "OBSERVED" | "DERIVED";
 }
@@ -51,6 +52,7 @@ export function todayActions(i: TodayInput, limit = 5): TodayAction[] {
       expectedOutcome:
         expected[to] ??
         "Open the relevant workflow and review the next action.",
+      priority: weight >= 90 ? "critical" : weight >= 65 ? "high" : "normal",
       state: "RECOMMENDED",
       evidence: to === "build" || to === "identity" ? "DERIVED" : "OBSERVED",
     });

@@ -3,6 +3,11 @@ import { api, type J } from "../api";
 import { useAuth } from "../auth";
 import { Async, Empty, LevelLine, Status, useLoad } from "../ui";
 import { SiteStatusCard } from "./sites";
+import {
+  businessStage,
+  businessStageActionPath,
+  hasCustomerContactPath,
+} from "../business-stage";
 
 function QuickAction({
   to,
@@ -48,6 +53,25 @@ export function Dashboard() {
     [primarySiteId],
     primarySiteId ? 15000 : undefined,
   );
+  const progress = useLoad(async () => {
+    if (!primarySiteId || !primarySite) return null;
+    const [brand, publishedVersion] = await Promise.all([
+      api<J>("GET", `/api/sites/${primarySiteId}/brand-os`),
+      primarySite.publishedVersionId
+        ? api<J>(
+            "GET",
+            `/api/sites/${primarySiteId}/versions/${primarySite.publishedVersionId}`,
+          )
+        : Promise.resolve(null),
+    ]);
+    const stage = businessStage({
+      hasApprovedBrand: Boolean(brand.current),
+      hasPublishedWebsite: Boolean(primarySite.publishedVersionId),
+      hasContactPath: hasCustomerContactPath(publishedVersion?.spec),
+      customerTotal: Number(waiting.data?.total ?? 0),
+    });
+    return stage;
+  }, [primarySiteId, primarySite?.publishedVersionId, waiting.data?.total]);
   return (
     <div className="k-home stack">
       <header className="k-home-head">
@@ -85,6 +109,55 @@ export function Dashboard() {
           const site = preferredSite(rows);
           return (
             <>
+              {progress.data ? (
+                <section
+                  className="k-progress-card"
+                  aria-labelledby="business-progress"
+                >
+                  <div className="k-progress-copy">
+                    <p className="k-overline">
+                      Stage {progress.data.step} of 5 · {progress.data.label}
+                    </p>
+                    <h2 id="business-progress">{progress.data.headline}</h2>
+                    <p>{progress.data.detail}</p>
+                    <Link
+                      className="btn"
+                      to={businessStageActionPath(progress.data, site.id)}
+                    >
+                      {progress.data.actionLabel}
+                    </Link>
+                  </div>
+                  <ol
+                    className="k-progress-steps"
+                    aria-label="Business progress"
+                  >
+                    {["Identity", "Brand", "Website", "Ready", "Growth"].map(
+                      (label, index) => {
+                        const step = index + 1;
+                        return (
+                          <li
+                            key={label}
+                            data-state={
+                              step < progress.data!.step
+                                ? "done"
+                                : step === progress.data!.step
+                                  ? "current"
+                                  : "next"
+                            }
+                            aria-current={
+                              step === progress.data!.step ? "step" : undefined
+                            }
+                          >
+                            <span>{step}</span>
+                            {label}
+                          </li>
+                        );
+                      },
+                    )}
+                  </ol>
+                </section>
+              ) : null}
+
               <section className="k-home-status" aria-labelledby="business-now">
                 <div className="k-section-head">
                   <div>

@@ -13,3 +13,7 @@ export * from "./copy-assist.js";
 export * from "./page-edit.js";
 
 export * from "./visual-qa.js";
+export * from "./template-contract.js";
+export * from "./template-benchmark.js";
+export * from "./template-personalize.js";
+export * from "./template-launch-kit.js";

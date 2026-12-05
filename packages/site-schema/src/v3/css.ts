@@ -201,6 +201,10 @@ ${tones}
 /* Actual mobile browser audit found undersized footer and brand links in all
    twenty sample industries. Increase their interactive geometry, not just font. */
 @media(max-width:859px){
+  /* A centered desktop masthead must not become a second navigation row on
+     phones. Keep the brand and disclosure in one thumb-readable header row. */
+  .hs-centered-stack .bar{flex-direction:row;justify-content:space-between;gap:16px;padding-block:14px}
+  .hs-centered-stack .brand{font-size:clamp(1.15rem,1rem + .8vw,1.5rem)}
   .ft a{display:inline-flex;align-items:center;min-width:24px;min-height:36px;padding-block:7px}
   .ft .brand{min-height:44px}
   .hd .brand{min-height:44px}

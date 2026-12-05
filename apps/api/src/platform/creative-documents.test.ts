@@ -3,7 +3,9 @@ import {
   buildCreativeDocument,
   creativeDocumentSchema,
   renderSlideSvg,
+  renderLogoProofSheetSvg,
 } from "./creative-documents.js";
+import { assessCreativeSource } from "./creative-evaluation.js";
 const brand = {
   version: 3,
   name: "Meridian Bakes",
@@ -43,6 +45,8 @@ describe("Krevstudio editable documents", () => {
     );
     expect(creativeDocumentSchema.parse(doc)).toEqual(doc);
     expect(doc.brandVersion).toBe(3);
+    expect(doc.designSkillIds.length).toBeGreaterThan(0);
+    expect(new Set(doc.designSkillIds).size).toBe(doc.designSkillIds.length);
     expect(doc.slides).toHaveLength(kind === "carousel" ? 4 : 1);
     expect(doc.slides[0]!.layers.length).toBeGreaterThan(1);
     expect(renderSlideSvg(doc.slides[0]!)).toContain(
@@ -65,6 +69,16 @@ describe("Krevstudio editable documents", () => {
     const svg = renderSlideSvg(doc.slides[0]!);
     expect(svg).not.toContain("<script>");
     expect(svg).toContain("&lt;script&gt;");
+  });
+  it("keeps legacy documents readable while recording current design skills", () => {
+    const current = buildCreativeDocument(
+      { kind: "social", title: "Launch", headline: "Fresh bread" },
+      brand,
+    );
+    const legacy = { ...current } as Partial<typeof current>;
+    delete legacy.designSkillIds;
+    expect(creativeDocumentSchema.parse(legacy).designSkillIds).toEqual([]);
+    expect(current.designSkillIds).not.toEqual([]);
   });
   it("builds structurally distinct editable layouts, not three color swaps", () => {
     const rendered = [0, 1, 2].map((direction) =>
@@ -104,6 +118,64 @@ describe("Krevstudio editable documents", () => {
       ),
     ).toBe(true);
   });
+  it("uses six direction-consistent composition grammars with safe action regions", () => {
+    const headline =
+      "Artisan sourdough, handmade pastries and celebration cakes";
+    const formats = [
+      ["flyer", 0],
+      ["flyer", 1],
+      ["flyer", 2],
+      ["poster", 0],
+      ["poster", 1],
+      ["poster", 2],
+    ] as const;
+    const slides = formats.map(
+      ([kind, direction]) =>
+        buildCreativeDocument(
+          {
+            kind,
+            title: `${kind} campaign`,
+            headline,
+            description: "Made locally for memorable occasions",
+            cta: "Contact us",
+            direction,
+            slides: 1,
+          },
+          brand,
+        ).slides[0]!,
+    );
+    const normalizedSignatures = slides.map((slide) =>
+      JSON.stringify(
+        slide.layers.map((layer) => [
+          layer.type,
+          Math.round((layer.x / slide.width) * 20),
+          Math.round((layer.y / slide.height) * 20),
+          Math.round((layer.width / slide.width) * 20),
+          Math.round((layer.height / slide.height) * 20),
+          layer.type === "text" ? layer.align : null,
+        ]),
+      ),
+    );
+    expect(new Set(normalizedSignatures).size).toBe(6);
+    for (const slide of slides) {
+      const headlineLayer = slide.layers.find(
+        (layer) =>
+          layer.type === "text" &&
+          layer.text.replace(/\n/g, " ").replace(/\s+/g, " ") === headline,
+      );
+      const ctaLayer = slide.layers.find(
+        (layer) => layer.type === "text" && layer.text === "Contact us",
+      );
+      expect(headlineLayer?.type).toBe("text");
+      expect(ctaLayer?.type).toBe("text");
+      if (headlineLayer?.type !== "text" || ctaLayer?.type !== "text")
+        throw new Error("Required headline/CTA was omitted");
+      expect(headlineLayer.y + headlineLayer.height).toBeLessThan(
+        ctaLayer.y - 12,
+      );
+      expect(ctaLayer.y + ctaLayer.height).toBeLessThanOrEqual(slide.height);
+    }
+  });
   it("fits long owner-supplied headings without losing content", () => {
     const headline =
       "Artisan sourdough, handmade pastries and celebration cakes for important moments";
@@ -142,7 +214,7 @@ describe("Krevstudio editable documents", () => {
       ).slides[0]!;
       const headlineLayer = slide.layers.find(
         (layer) =>
-          layer.type === "text" && layer.text.replace(/\\n/g, " ") === headline,
+          layer.type === "text" && layer.text.replace(/\n/g, " ") === headline,
       );
       const ctaLayer = slide.layers.find(
         (layer) => layer.type === "text" && layer.text === "Contact us",
@@ -158,7 +230,7 @@ describe("Krevstudio editable documents", () => {
         slide.layers.filter(
           (layer) =>
             layer.type === "text" &&
-            layer.text.replace(/\\n/g, " ") === headline,
+            layer.text.replace(/\n/g, " ") === headline,
         ),
       ).toHaveLength(1);
     }
@@ -275,6 +347,71 @@ describe("Krevstudio editable documents", () => {
     });
     expect(new Set(designs).size).toBe(3);
   });
+  it("exports a truthful vector logo proof sheet with production-size checks", () => {
+    const logo = buildCreativeDocument(
+      {
+        kind: "logo",
+        title: "Meridian Bakes identity",
+        headline: "Meridian Bakes",
+        logoForm: "combination",
+      },
+      brand,
+    );
+    const proof = renderLogoProofSheetSvg(logo);
+    expect(proof).toContain("LOGO PROOF SHEET");
+    expect(proof).toContain("PRIMARY COLOUR");
+    expect(proof).toContain("REVERSE");
+    expect(proof).toContain("ONE COLOUR");
+    expect(proof).toContain("32 px");
+    expect(proof).toContain("trademark clearance");
+    expect(proof).not.toContain("<script");
+  });
+  it("gives different businesses distinct deterministic logo compositions", () => {
+    const create = (
+      name: string,
+      logoForm: "wordmark" | "lettermark" | "icon",
+    ) =>
+      buildCreativeDocument(
+        {
+          kind: "logo",
+          title: `${name} identity`,
+          headline: name,
+          logoForm,
+          direction: 1,
+        },
+        { ...brand, name },
+      ).slides[0]!;
+    for (const form of ["wordmark", "lettermark", "icon"] as const) {
+      const first = create("Meridian Bakes", form);
+      const second = create("Luma Portraits", form);
+      expect(
+        JSON.stringify(
+          first.layers.map((layer) => [
+            layer.type,
+            layer.x,
+            layer.y,
+            layer.width,
+            layer.height,
+            layer.type === "path" ? layer.d : null,
+          ]),
+        ),
+      ).not.toBe(
+        JSON.stringify(
+          second.layers.map((layer) => [
+            layer.type,
+            layer.x,
+            layer.y,
+            layer.width,
+            layer.height,
+            layer.type === "path" ? layer.d : null,
+          ]),
+        ),
+      );
+      expect(renderSlideSvg(first)).toBe(
+        renderSlideSvg(create("Meridian Bakes", form)),
+      );
+    }
+  });
   it("scales approved vector path coordinates to a small campaign logo", () => {
     const logo = buildCreativeDocument(
       {
@@ -316,6 +453,50 @@ describe("Krevstudio editable documents", () => {
     expect(svg).toContain(
       `scale(${reused.width / sourcePath.width} ${reused.height / sourcePath.height})`,
     );
+  });
+  it("preserves schema-valid bounds when thin approved-logo geometry is reused", () => {
+    for (const logoForm of [
+      "wordmark",
+      "lettermark",
+      "monogram",
+      "geometric",
+      "abstract",
+      "combination",
+      "emblem",
+      "icon",
+    ] as const) {
+      for (const direction of [0, 1, 2]) {
+        const logo = buildCreativeDocument(
+          {
+            kind: "logo",
+            title: `${logoForm} identity`,
+            headline: "Meridian Bakes",
+            logoForm,
+            direction,
+          },
+          brand,
+        );
+        const campaign = buildCreativeDocument(
+          {
+            kind: "flyer",
+            title: "Campaign",
+            headline: "Artisan sourdough",
+            direction,
+          },
+          {
+            ...brand,
+            approvedLogo: { id: crypto.randomUUID(), source: logo },
+          },
+        );
+        expect(
+          campaign.slides[0]!.layers.every(
+            (layer) => layer.width >= 1 && layer.height >= 1,
+          ),
+          `${logoForm}:${direction}`,
+        ).toBe(true);
+        expect(() => creativeDocumentSchema.parse(campaign)).not.toThrow();
+      }
+    }
   });
   it("honors bounded custom sizes without exceeding source schema", () => {
     const doc = buildCreativeDocument(
@@ -429,6 +610,61 @@ describe("Krevstudio editable documents", () => {
         layers: [{ ...image, focalX: 1.5 }],
       }),
     ).toThrow();
+  });
+  it("places only an approved owner photo during initial generation", () => {
+    const photoId = crypto.randomUUID();
+    const photo = {
+      id: photoId,
+      url: "https://media.example.test/meridian-cake.webp",
+      alt: "Meridian Bakes celebration cake",
+      focal: { x: 0.72, y: 0.34 },
+    };
+    for (const direction of [0, 1, 2]) {
+      const document = buildCreativeDocument(
+        {
+          kind: "flyer",
+          title: "Cake launch",
+          headline: "Celebration cakes made to order",
+          description: "Choose a size and contact the bakery to enquire.",
+          cta: "Contact us",
+          direction,
+          photoId,
+        },
+        { ...brand, approvedPhoto: photo },
+      );
+      expect(document.approvedPhotoIds).toEqual([photoId]);
+      const image = document.slides[0]!.layers.find(
+        (layer) => layer.type === "image",
+      );
+      expect(image).toMatchObject({
+        src: photo.url,
+        alt: photo.alt,
+        focalX: 0.72,
+        focalY: 0.34,
+      });
+      expect(document.slides[0]!.layers).toContainEqual(image);
+      expect(renderSlideSvg(document.slides[0]!)).toContain(photo.url);
+      expect(
+        assessCreativeSource(document).filter(
+          (finding) => finding.severity === "BLOCKER",
+        ),
+      ).toEqual([]);
+    }
+    const withoutServerApproval = buildCreativeDocument(
+      {
+        kind: "flyer",
+        title: "Cake launch",
+        headline: "Celebration cakes",
+        photoId,
+      },
+      brand,
+    );
+    expect(withoutServerApproval.approvedPhotoIds).toEqual([]);
+    expect(
+      withoutServerApproval.slides[0]!.layers.some(
+        (layer) => layer.type === "image",
+      ),
+    ).toBe(false);
   });
   it("rejects unsafe layer data and excessive resource use", () => {
     const doc = buildCreativeDocument(
