@@ -83,18 +83,17 @@ export function registerCreativeDocumentRoutes(
         .filter((layer) => layer.type === "image")
         .map((layer) => layer.src),
     );
-    if (!urls.length) return;
+    if (!urls.length) return { ...source, approvedPhotoIds: [] };
     const media = await loadOwnerMedia(
       platform.sql,
       siteId,
       mediaBase(publicMediaUrl),
     );
-    const allowed = new Set(
-      media.photos.flatMap((photo) => [
-        photo.url,
-        ...photo.srcset.map((x) => x.url),
-      ]),
-    );
+    const ownership = new Map<string, string>();
+    for (const photo of media.photos)
+      for (const url of [photo.url, ...photo.srcset.map((item) => item.url)])
+        ownership.set(url, photo.id);
+    const allowed = new Set(ownership.keys());
     if (urls.some((url) => !allowed.has(url)))
       throw new HttpError(
         422,
@@ -107,6 +106,12 @@ export function registerCreativeDocumentRoutes(
         "logo_must_be_vector",
         "Approved logos must remain editable vectors.",
       );
+    return {
+      ...source,
+      approvedPhotoIds: [
+        ...new Set(urls.map((url) => ownership.get(url)!).filter(Boolean)),
+      ],
+    };
   }
 
   async function approvedPhoto(siteId: string, photoId?: string) {
@@ -333,14 +338,16 @@ export function registerCreativeDocumentRoutes(
   app.put("/api/sites/:id/creative-documents/:documentId", async (req) => {
     const { id, documentId } = routeIds.parse(req.params);
     const { site, row } = await docFor(req, id, documentId, "MEMBER");
-    const { revision, source } = editDocumentSchema.parse(req.body);
+    const { revision, source: requestedSource } = editDocumentSchema.parse(
+      req.body,
+    );
     if (revision >= 250)
       throw new HttpError(
         429,
         "creative_history_limit",
         "This document has reached its revision limit. Create a new document.",
       );
-    await validateDocumentMedia(site.id, source);
+    const source = await validateDocumentMedia(site.id, requestedSource);
     if (
       source.approvedLogoId !==
       creativeDocumentSchema.parse(row.source).approvedLogoId
