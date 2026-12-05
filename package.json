@@ -13,6 +13,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "format:check": "prettier --check .",
+    "oss:verify": "node scripts/verify-open-source-adoption.mjs",
     "db:migrate": "pnpm --filter @kora/api db:migrate",
     "kora:verify": "pnpm --silent --filter @kora/passport run build && node packages/passport/dist/cli.js"
   },

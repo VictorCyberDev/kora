@@ -138,6 +138,80 @@ select:focus {
   outline: none;
 }
 
+/* Outcome-first creation workspace: a calm editorial index, not another grid
+ * of disconnected tool cards. */
+.krev-workspace > .row h2 {
+  margin: 4px 0 0;
+}
+
+.krev-intent-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.krev-intent-board > a {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+  padding: 22px 18px;
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.krev-intent-board > a:nth-child(odd) {
+  border-right: 1px solid var(--line);
+}
+
+.krev-intent-board > a:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+.krev-intent-board > a:hover,
+.krev-intent-board > a:focus-visible {
+  background: var(--brand-soft);
+}
+
+.krev-intent-board strong,
+.krev-intent-board small {
+  display: block;
+}
+
+.krev-intent-board strong {
+  font-size: 1.02rem;
+}
+
+.krev-intent-board small {
+  margin-top: 6px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.krev-intent-number {
+  color: var(--brand-text);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+@media (max-width: 720px) {
+  .krev-intent-board {
+    grid-template-columns: 1fr;
+  }
+
+  .krev-intent-board > a:nth-child(odd) {
+    border-right: 0;
+  }
+
+  .krev-intent-board > a:nth-last-child(2) {
+    border-bottom: 1px solid var(--line);
+  }
+}
+
 .status {
   border-radius: 9px;
   padding: 5px 10px 5px 8px;

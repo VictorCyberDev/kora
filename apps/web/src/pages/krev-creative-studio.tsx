@@ -218,7 +218,12 @@ export function KrevCreativeStudio() {
     }>;
   } | null>(null);
 
-  const [createKind, setCreateKind] = useState("flyer");
+  const [createKind, setCreateKind] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get("format");
+    return PRESETS.some(([, value]) => value === requested)
+      ? (requested as string)
+      : "flyer";
+  });
   const [title, setTitle] = useState("");
   const [headline, setHeadline] = useState("");
   const [description, setDescription] = useState("");
@@ -926,9 +931,13 @@ export function KrevCreativeStudio() {
                   setDirectionTouched(true);
                 }}
               >
-                {[0, 1, 2].map((n) => (
+                {[
+                  [0, "Editorial clarity"],
+                  [1, "Cinematic focus"],
+                  [2, "Asymmetric energy"],
+                ].map(([n, label]) => (
                   <option key={n} value={n}>
-                    Concept {n + 1}
+                    {label}
                   </option>
                 ))}
               </select>
@@ -1230,13 +1239,22 @@ export function KrevCreativeStudio() {
                       Export JPG
                     </button>
                     {source.kind === "logo" && (
-                      <button
-                        className="btn sm ghost"
-                        type="button"
-                        onClick={() => void exportPng("png", true)}
-                      >
-                        Transparent PNG
-                      </button>
+                      <>
+                        <button
+                          className="btn sm ghost"
+                          type="button"
+                          onClick={() => void exportPng("png", true)}
+                        >
+                          Transparent PNG
+                        </button>
+                        <a
+                          className="btn sm ghost"
+                          href={`/api/sites/${id}/creative-documents/${documentId}/logo-proof-sheet`}
+                          download
+                        >
+                          Export logo proof sheet
+                        </a>
+                      </>
                     )}
                     <a
                       className="btn sm ghost"

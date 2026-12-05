@@ -1,19 +1,18 @@
 name: CI
 on:
+  # Validate every Krevstudio integration branch and every pull request,
+  # including stacks whose base is another feature branch.
   push:
     branches:
       - main
-      - feature/krevstudio-m3-m4-transformation
-      - feature/krevstudio-creative-professionalization
+      - "feature/krevstudio-*"
   pull_request:
-    # PR #44 is intentionally stacked on the M1-M4 integration branch. Run
-    # the same checks there without changing its dependency on PR #43.
-    branches:
-      - main
-      - feature/krevstudio-graphics-acceptance
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
-  group: krevstudio-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A push to an open PR emits both push and pull_request events. Key both to
+  # the head branch so only the newest exact-head matrix consumes runners.
+  group: krevstudio-ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -34,6 +33,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://kora:kora@localhost:5432/kora_test
+      KORA_FFMPEG_PATH: /usr/bin/ffmpeg
       NODE_ENV: test
       MONITOR_ENABLED: "false"
     steps:
@@ -46,6 +46,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm oss:verify
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -72,6 +73,12 @@ jobs:
           test -f apps/api/dist/db/migrations/034_commercial_usage.sql
           test -f apps/api/dist/db/migrations/035_review_revision_snapshots.sql
           test -f apps/api/dist/db/migrations/036_usage_reservations.sql
+          test -f apps/api/dist/db/migrations/040_acquisition_events.sql
+          test -f apps/api/dist/db/migrations/042_business_operations.sql
+          test -f apps/api/dist/db/migrations/046_orchestration_sessions.sql
+          test -f apps/api/dist/db/migrations/047_orchestration_evidence.sql
+          test -f apps/api/dist/db/migrations/048_orchestration_owner_approval.sql
+          test -f apps/api/dist/db/migrations/049_orchestration_worker_failures.sql
           test -f packages/site-fonts/dist/index.js
           test -f packages/site-media/dist/index.js
           test -f packages/site-media/files/restaurant-timber-ceiling.webp
@@ -108,6 +115,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://kora:kora@localhost:5432/kora_test
+      KORA_FFMPEG_PATH: /usr/bin/ffmpeg
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -124,6 +132,12 @@ jobs:
           pnpm --filter @kora/site-schema exec node --input-type=module -e "const m=await import('@kora/creative'); for (const k of ['contrast','ensureContrast','legibleOnAll']) { if(typeof m[k]!=='function') throw Error('site-schema cannot resolve '+k); }"
           node --input-type=module -e "const s=await import('./packages/site-schema/dist/src/index.js'); for (const k of ['planDirectionsV3','renderSiteV3','planDirections']) { if(typeof s[k]!=='function') throw Error('compiled site-schema missing '+k); }"
           node -e "const s=require('./packages/site-schema/dist/src/index.js'); for (const k of ['planDirectionsV3','renderSiteV3','planDirections']) { if(typeof s[k]!=='function') throw Error('compiled site-schema CJS bridge missing '+k); }"
+      - name: Install and verify the Motion Studio encoder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          test -x "$KORA_FFMPEG_PATH"
+          "$KORA_FFMPEG_PATH" -hide_banner -version
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
       - uses: actions/upload-artifact@v4
@@ -131,12 +145,14 @@ jobs:
         with:
           name: playwright-traces
           path: test-results/
-      - name: Preserve ten-industry website studio screenshots
+      - name: Preserve website and 100-template acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kora-studio-benchmark-screenshots
-          path: test-results/kora-studio-benchmark/
+          name: krevstudio-rendered-acceptance
+          path: |
+            test-results/kora-studio-benchmark/
+            test-results/template-catalogue-acceptance/
           retention-days: 7
           if-no-files-found: warn
 

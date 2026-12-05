@@ -102,6 +102,10 @@ export const creativeDocumentSchema = z.object({
     ])
     .nullable()
     .default(null),
+  designSkillIds: z
+    .array(z.string().regex(/^[a-z][a-z0-9-]{2,79}$/))
+    .max(32)
+    .default([]),
   slides: z.array(slideSchema).min(1).max(10),
   sourcePrompt: z.string().max(1000),
 });
@@ -207,7 +211,7 @@ function fittedHeadline(
   let fontSize = Math.min(100, Math.max(22, preferredSize));
   let lines = wrap(fontSize);
   while (
-    (lines.length > 3 || lines.length * fontSize * 1.2 > maxHeight) &&
+    (lines.length > 3 || lines.length * fontSize * 1.28 > maxHeight) &&
     fontSize > 14
   ) {
     fontSize = Math.max(14, fontSize - 2);
@@ -344,13 +348,24 @@ export function buildCreativeDocument(
           id: uid(),
           x: Math.round(55 + part.x * factor),
           y: Math.round(25 + part.y * factor),
-          width: Math.round(part.width * factor),
-          height: Math.round(part.height * factor),
+          width: Math.max(1, Math.round(part.width * factor)),
+          height: Math.max(1, Math.round(part.height * factor)),
         });
       }
     }
     if (request.kind === "logo") {
       const form = request.logoForm;
+      // Direction remains owner-selected, while a stable name signature keeps
+      // two businesses choosing the same form from receiving the same mark.
+      // This is deterministic layout variation, never trademark clearance.
+      const brandSignature = Array.from(brandName).reduce(
+        (total, character, position) =>
+          (total + character.codePointAt(0)! * (position + 1)) % 997,
+        0,
+      );
+      const logoVariant = (variant + brandSignature) % 3;
+      const signatureOffset = (brandSignature % 37) - 18;
+      const signatureSpan = 70 + (brandSignature % 91);
       const words = brandName.match(/[A-Za-z0-9]+/g) ?? [];
       const initials = (
         words.length > 1
@@ -364,8 +379,8 @@ export function buildCreativeDocument(
       const vectorMark = (d: string, fill: string): GraphicLayer => ({
         id: uid(),
         type: "path",
-        x: 0,
-        y: 0,
+        x: signatureOffset,
+        y: -Math.round(signatureOffset / 2),
         width: 1000,
         height: 1000,
         rotation: 0,
@@ -377,7 +392,7 @@ export function buildCreativeDocument(
         strokeWidth: 0,
       });
       const symbol = () => {
-        if (variant === 0) {
+        if (logoVariant === 0) {
           // Twin directional ribbons with a purposeful negative-space channel.
           layers.push(
             vectorMark(
@@ -392,7 +407,7 @@ export function buildCreativeDocument(
             ),
           );
           layers.push(rectangle(320, 723, 415, 12, ink, 6));
-        } else if (variant === 1) {
+        } else if (logoVariant === 1) {
           // Open arch with a cut-through opening; reads at monochrome size.
           layers.push(
             vectorMark(
@@ -417,32 +432,119 @@ export function buildCreativeDocument(
           );
         }
       };
-      const wordmark = (y: number, size = 84) => {
+      const wordmark = (y: number, size = 84, x = 90, boxWidth = 820) => {
         const fit = Math.max(
           30,
-          Math.min(size, 820 / (brandName.length * 0.58)),
+          Math.min(size, boxWidth / (brandName.length * 0.58)),
         );
-        const mark = textLayer(brandName, 90, y, 820, fit, ink, "700");
+        const mark = textLayer(brandName, x, y, boxWidth, fit, ink, "700");
         mark.fontFamily = displayFamily;
         layers.push(mark);
       };
       if (form === "wordmark") {
-        wordmark(360, 115);
-        layers.push(
-          rectangle(
-            92,
-            545,
-            Math.min(800, brandName.length * 18),
-            8,
-            highlight,
-            4,
-          ),
-        );
+        if (logoVariant === 0) {
+          wordmark(360, 115);
+          layers.push(
+            rectangle(
+              92,
+              545,
+              Math.min(800, brandName.length * 18 + signatureSpan),
+              8,
+              highlight,
+              4,
+            ),
+          );
+        } else if (logoVariant === 1) {
+          layers.push(rectangle(90, 315, 14, 205, highlight, 7));
+          wordmark(355, 108, 135, 745);
+          layers.push(
+            rectangle(125 + signatureOffset, 545, signatureSpan, 10, ink, 5),
+          );
+        } else {
+          layers.push({
+            id: uid(),
+            type: "ellipse",
+            x: 88,
+            y: 350,
+            width: 28,
+            height: 28,
+            rotation: 0,
+            opacity: 1,
+            locked: false,
+            fill: highlight,
+          });
+          wordmark(390, 108);
+          layers.push(
+            rectangle(90, 548, 720 + (brandSignature % 71), 3, ink, 2),
+          );
+        }
       } else if (form === "lettermark") {
         layers.push(textLayer(initials, 220, 190, 570, 290, highlight, "900"));
-        layers.push(rectangle(210, 640, 570, 12, ink, 5));
+        if (logoVariant === 0)
+          layers.push(
+            rectangle(
+              210 + signatureOffset,
+              640,
+              520 + signatureSpan,
+              12,
+              ink,
+              5,
+            ),
+          );
+        else if (logoVariant === 1)
+          layers.push(
+            rectangle(
+              178,
+              178 + signatureOffset,
+              16,
+              500 + signatureSpan,
+              ink,
+              8,
+            ),
+          );
+        else {
+          layers.push({
+            id: uid(),
+            type: "ellipse",
+            x: 710 + signatureOffset,
+            y: 590,
+            width: 54,
+            height: 54,
+            rotation: 0,
+            opacity: 1,
+            locked: false,
+            fill: ink,
+          });
+          layers.push(
+            rectangle(220, 670, 230 + signatureSpan, 7, highlight, 4),
+          );
+        }
       } else if (form === "monogram") {
-        layers.push(rectangle(170, 140, 660, 660, highlight, 95));
+        if (logoVariant === 1) {
+          layers.push({
+            id: uid(),
+            type: "ellipse",
+            x: 170,
+            y: 140,
+            width: 660,
+            height: 660,
+            rotation: 0,
+            opacity: 1,
+            locked: false,
+            fill: highlight,
+          });
+        } else {
+          layers.push(
+            rectangle(
+              170,
+              140,
+              660,
+              660,
+              highlight,
+              logoVariant === 0 ? 95 : 0,
+            ),
+          );
+        }
         layers.push(textLayer(initials, 260, 260, 520, 250, background, "900"));
       } else if (form === "emblem") {
         layers.push({
@@ -475,19 +577,21 @@ export function buildCreativeDocument(
         symbol();
         if (form === "combination" || form === "geometric") wordmark(825, 70);
         if (form === "abstract") {
-          // Interlocking geometric negative space is editable and distinct.
+          // A deliberately offset counterform prevents the abstract option
+          // from collapsing into the same silhouette as the clean icon form.
           layers.push({
             id: uid(),
             type: "ellipse",
-            x: 390,
-            y: 335,
-            width: 210,
-            height: 210,
+            x: 555 + signatureOffset,
+            y: 410 - Math.round(signatureOffset / 2),
+            width: 135,
+            height: 135,
             rotation: 0,
             opacity: 1,
             locked: false,
-            fill: background,
+            fill: ink,
           });
+          layers.push(rectangle(300 + signatureOffset, 735, 230, 12, ink, 6));
         }
       }
     } else {
@@ -522,8 +626,9 @@ export function buildCreativeDocument(
           index === 0 &&
           !!request.description &&
           request.description.trim() !== header.trim();
+        const ctaTextTop = Math.round(height * 0.805);
         const headlineBottom = Math.round(
-          height * (hasSupportingCopy ? 0.56 : request.cta ? 0.77 : 0.93),
+          height * (hasSupportingCopy ? 0.56 : request.cta ? 0.805 : 0.93),
         );
         const headline = fittedHeadline(
           header,
@@ -533,7 +638,9 @@ export function buildCreativeDocument(
           headlineSize,
           ink,
           "700",
-          headlineBottom - headlineTop,
+          (request.cta && !hasSupportingCopy
+            ? ctaTextTop - 12
+            : headlineBottom) - headlineTop,
         );
         headline.fontFamily = displayFamily;
         layers.push(headline);
@@ -575,7 +682,7 @@ export function buildCreativeDocument(
             textLayer(
               request.cta,
               margin + 24,
-              Math.round(height * 0.805),
+              ctaTextTop,
               width * 0.5,
               30,
               background,
@@ -755,6 +862,7 @@ export function buildCreativeDocument(
     brandVersion: brand.version,
     approvedLogoId: brand.approvedLogo?.id ?? null,
     logoForm: request.kind === "logo" ? request.logoForm : null,
+    designSkillIds: skills.entries.map((entry) => entry.id),
     slides,
     sourcePrompt: request.headline,
   });
@@ -766,7 +874,10 @@ const esc = (s: string) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-export function renderSlideSvg(slide: z.infer<typeof slideSchema>): string {
+export function renderSlideSvg(
+  slide: z.infer<typeof slideSchema>,
+  options: { transparentBackground?: boolean } = {},
+): string {
   const safe = slideSchema.parse(slide);
   const contents = safe.layers
     .map((layer) => {
@@ -821,5 +932,73 @@ export function renderSlideSvg(slide: z.infer<typeof slideSchema>): string {
       return `<text ${attributes} font-family="${layer.fontFamily}" font-size="${layer.fontSize}" font-weight="${layer.weight}" text-anchor="${anchor}" fill="${layer.fill}">${lines}</text>`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${safe.width} ${safe.height}" width="${safe.width}" height="${safe.height}" role="img"><rect width="100%" height="100%" fill="${safe.background}"/>${contents}</svg>`;
+  const background = options.transparentBackground
+    ? ""
+    : `<rect width="100%" height="100%" fill="${safe.background}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${safe.width} ${safe.height}" width="${safe.width}" height="${safe.height}" role="img">${background}${contents}</svg>`;
+}
+
+/**
+ * Portable vector proof sheet for an editable logo source. It includes the
+ * approved colour artwork, one-colour applications, reverse use and real
+ * 32/64/128px size checks. It is evidence for owner review, not trademark
+ * clearance or a claim that a human designer approved the mark.
+ */
+export function renderLogoProofSheetSvg(input: CreativeDocument): string {
+  const source = creativeDocumentSchema.parse(input);
+  if (source.kind !== "logo")
+    throw new Error("A logo proof sheet requires a logo document.");
+  const base = source.slides[0]!;
+  const recolor = (fill: string) => ({
+    ...structuredClone(base),
+    background: "#FFFFFF",
+    layers: base.layers.map((layer) => ({
+      ...structuredClone(layer),
+      fill,
+      ...(layer.type === "path" ? { stroke: fill } : {}),
+    })),
+  });
+  const data = (slide: z.infer<typeof slideSchema>) =>
+    `data:image/svg+xml;base64,${Buffer.from(
+      renderSlideSvg(slide, { transparentBackground: true }),
+    ).toString("base64")}`;
+  const colour = data(base);
+  const mono = data(recolor("#111111"));
+  const reverse = data(recolor("#FFFFFF"));
+  const title = esc(source.title);
+  const image = (
+    href: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ) =>
+    `<image href="${href}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1120" width="1600" height="1120" role="img" aria-labelledby="title description">
+  <title id="title">${title} logo proof sheet</title>
+  <desc id="description">Colour, monochrome, reverse and small-size logo applications for owner review.</desc>
+  <rect width="1600" height="1120" fill="#F4F0E8"/>
+  <text x="80" y="92" font-family="sans-serif" font-size="24" font-weight="700" fill="#111111">KREVSTUDIO · LOGO PROOF SHEET</text>
+  <text x="80" y="154" font-family="serif" font-size="54" font-weight="700" fill="#111111">${title}</text>
+  <text x="80" y="198" font-family="sans-serif" font-size="18" fill="#514D55">Vector applications · BrandOS version ${source.brandVersion} · owner review required</text>
+  <rect x="80" y="246" width="680" height="360" rx="24" fill="#FFFFFF"/>
+  <text x="112" y="292" font-family="sans-serif" font-size="18" font-weight="700" fill="#111111">PRIMARY COLOUR</text>
+  ${image(colour, 160, 316, 520, 240)}
+  <rect x="840" y="246" width="680" height="360" rx="24" fill="#111111"/>
+  <text x="872" y="292" font-family="sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">REVERSE</text>
+  ${image(reverse, 920, 316, 520, 240)}
+  <rect x="80" y="646" width="680" height="300" rx="24" fill="#FFFFFF"/>
+  <text x="112" y="692" font-family="sans-serif" font-size="18" font-weight="700" fill="#111111">ONE COLOUR</text>
+  ${image(mono, 190, 710, 460, 190)}
+  <rect x="840" y="646" width="680" height="300" rx="24" fill="#FFFFFF"/>
+  <text x="872" y="692" font-family="sans-serif" font-size="18" font-weight="700" fill="#111111">SMALL-SIZE CHECK</text>
+  ${image(colour, 910, 778, 32, 32)}
+  ${image(colour, 1045, 746, 64, 64)}
+  ${image(colour, 1215, 714, 128, 128)}
+  <text x="910" y="860" font-family="sans-serif" font-size="15" fill="#514D55">32 px</text>
+  <text x="1045" y="860" font-family="sans-serif" font-size="15" fill="#514D55">64 px</text>
+  <text x="1215" y="860" font-family="sans-serif" font-size="15" fill="#514D55">128 px</text>
+  <line x1="80" y1="1010" x2="1520" y2="1010" stroke="#C8C0B7"/>
+  <text x="80" y="1054" font-family="sans-serif" font-size="16" fill="#514D55">Check legibility, spacing and reproduction before approval. This proof does not provide trademark clearance.</text>
+  </svg>`;
 }

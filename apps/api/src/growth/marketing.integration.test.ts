@@ -106,6 +106,10 @@ d("marketing agent", () => {
         policy: { authority: string };
         action: { type: string };
         hypothesis: string;
+        proposedAction: string;
+        dependencies: string[];
+        capabilities: string[];
+        measurementCriteria: string[];
       };
       evidence: unknown[];
     }>;
@@ -114,6 +118,10 @@ d("marketing agent", () => {
     for (const x of recs) {
       expect(x.evidence.length).toBeGreaterThan(0);
       expect(x.rec.hypothesis).toBeTruthy();
+      expect(x.rec.proposedAction).toBeTruthy();
+      expect(x.rec.dependencies.length).toBeGreaterThan(0);
+      expect(x.rec.capabilities.length).toBeGreaterThan(0);
+      expect(x.rec.measurementCriteria.length).toBeGreaterThan(0);
     }
     expect(recs.some((x) => x.rec.rule === "expired_offer")).toBe(true);
     const promo = recs.find((x) => x.rec.rule === "offer_not_promoted")!;
@@ -199,6 +207,7 @@ d("marketing agent", () => {
         `/api/sites/${s.id}/marketing/recommendations/${promo.id}/accept`,
       ],
       ["GET", `/api/sites/${s.id}/marketing/brief`],
+      ["POST", `/api/sites/${s.id}/plan`],
     ] as Array<[string, string]>)
       expect(
         (await h.call(m, p, { cookie: b.cookie })).status,
@@ -407,6 +416,281 @@ d("Meridian seven-day campaign acceptance", () => {
 });
 
 d("voice-first intent and one-truth checks", () => {
+  it("starts an idempotent approved orchestration session without performing external actions", async () => {
+    const { a, s } = await ready("orchestration@example.com");
+    const idempotencyKey = "campaign-build-session-001";
+    const body = {
+      objective: "Create a campaign for our lunch offer",
+      mode: "BUILD",
+      approved: true,
+      idempotencyKey,
+    };
+    const started = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs`,
+      { cookie: a.cookie, body },
+    );
+    expect(started.status).toBe(201);
+    expect(started.json.data).toMatchObject({
+      mode: "BUILD",
+      state: "ACTIVE",
+      replayed: false,
+      plan: { objective: "create_campaign", externalActions: [] },
+    });
+    expect(started.json.data.tasks.length).toBeGreaterThan(2);
+    expect(
+      Number(
+        (
+          await h.sql`SELECT count(*)::int AS n FROM publish_jobs WHERE site_id=${s.id}`
+        )[0]!.n,
+      ),
+    ).toBe(0);
+    const unchanged = await h.call(
+      "GET",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/version-comparison`,
+      { cookie: a.cookie },
+    );
+    expect(unchanged.status).toBe(200);
+    expect(unchanged.json.data).toMatchObject({ changed: false, changes: [] });
+    const day = (offset: number) =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const campaign = await h.call("POST", `/api/sites/${s.id}/campaigns`, {
+      cookie: a.cookie,
+      body: {
+        name: "Orchestrated lunch campaign",
+        offerId: "lunch",
+        channels: ["facebook"],
+        startOn: day(1),
+        endOn: day(7),
+      },
+    });
+    expect(campaign.status).toBe(201);
+    const compared = await h.call(
+      "GET",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/version-comparison`,
+      { cookie: a.cookie },
+    );
+    expect(compared.status).toBe(200);
+    expect(compared.json.data.changes).toContainEqual({
+      capability: "campaigns",
+      before: 0,
+      after: 1,
+    });
+    const reconciled = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/reconcile`,
+      { cookie: a.cookie },
+    );
+    expect(reconciled.status).toBe(200);
+    expect(reconciled.json.data.accepted).toBe(2);
+    expect(
+      reconciled.json.data.tasks
+        .filter((task: { state: string }) => task.state === "COMPLETED")
+        .map((task: { evidence: { type: string } }) => task.evidence.type)
+        .sort(),
+    ).toEqual(["campaign", "creative_document"]);
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/reconcile`,
+          { cookie: a.cookie },
+        )
+      ).json.data.accepted,
+    ).toBe(0);
+
+    const replayed = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs`,
+      { cookie: a.cookie, body },
+    );
+    expect(replayed.status).toBe(200);
+    expect(replayed.json.data.id).toBe(started.json.data.id);
+    expect(replayed.json.data.replayed).toBe(true);
+    expect(
+      (
+        await h.call("POST", `/api/sites/${s.id}/orchestration-runs`, {
+          cookie: a.cookie,
+          body: { ...body, objective: "Create a video for lunch" },
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      Number(
+        (
+          await h.sql`SELECT count(*)::int AS n FROM orchestration_runs
+            WHERE site_id=${s.id}`
+        )[0]!.n,
+      ),
+    ).toBe(1);
+
+    const listed = await h.call(
+      "GET",
+      `/api/sites/${s.id}/orchestration-runs`,
+      { cookie: a.cookie },
+    );
+    expect(listed.status).toBe(200);
+    expect(listed.json.data[0].tasks).toHaveLength(
+      started.json.data.tasks.length,
+    );
+    const retryTask = reconciled.json.data.tasks.find(
+      (task: { state: string }) => task.state === "COMPLETED",
+    );
+    if (!retryTask) throw new Error("expected a completed orchestration task");
+    await h.sql`UPDATE orchestration_tasks
+      SET state='FAILED',attempts=2,last_error='temporary renderer failure'
+      WHERE id=${retryTask.id}`;
+    const retried = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/tasks/${retryTask.id}/retry`,
+      {
+        cookie: a.cookie,
+        body: { reason: "Retry after the renderer recovered" },
+      },
+    );
+    expect(retried.status).toBe(200);
+    expect(retried.json.data).toMatchObject({
+      id: retryTask.id,
+      state: "READY",
+      attempts: 3,
+      retryLimit: 3,
+    });
+    expect(
+      Number(
+        (
+          await h.sql`SELECT count(*)::int AS n FROM orchestration_events
+            WHERE run_id=${started.json.data.id} AND kind='TASK_RETRIED'`
+        )[0]!.n,
+      ),
+    ).toBe(1);
+    await h.sql`UPDATE orchestration_tasks SET state='FAILED',last_error='persistent failure'
+      WHERE id=${retryTask.id}`;
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/tasks/${retryTask.id}/retry`,
+          { cookie: a.cookie, body: {} },
+        )
+      ).status,
+    ).toBe(409);
+    await h.sql`UPDATE orchestration_tasks SET state='READY' WHERE id=${retryTask.id}`;
+    const reviewTask = started.json.data.tasks.find(
+      (task: { state: string }) => task.state === "OWNER_REVIEW",
+    );
+    if (!reviewTask) throw new Error("expected an owner review task");
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/tasks/${reviewTask.id}/approve`,
+          { cookie: a.cookie, body: { approved: true } },
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/reconcile`,
+          { cookie: a.cookie },
+        )
+      ).json.data.accepted,
+    ).toBe(1);
+    const approved = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/tasks/${reviewTask.id}/approve`,
+      { cookie: a.cookie, body: { approved: true } },
+    );
+    expect(approved.status).toBe(200);
+    expect(approved.json.data).toMatchObject({
+      id: reviewTask.id,
+      state: "COMPLETED",
+      runState: "COMPLETED",
+      evidence: { type: "owner_approval" },
+    });
+    expect(
+      (
+        await h.sql`SELECT state FROM orchestration_runs WHERE id=${started.json.data.id}`
+      )[0]!.state,
+    ).toBe("COMPLETED");
+    const outsider = await h.signup(
+      "orchestration-outsider@example.com",
+      "Outside",
+    );
+    expect(
+      (
+        await h.call("GET", `/api/sites/${s.id}/orchestration-runs`, {
+          cookie: outsider.cookie,
+        })
+      ).status,
+    ).toBe(404);
+
+    expect(
+      (
+        await h.call(
+          "POST",
+          `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/cancel`,
+          { cookie: a.cookie },
+        )
+      ).status,
+    ).toBe(409);
+    const cancellable = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs`,
+      {
+        cookie: a.cookie,
+        body: {
+          objective: "Create a promotional video for lunch",
+          mode: "BUILD",
+          approved: true,
+          idempotencyKey: "video-build-session-002",
+        },
+      },
+    );
+    expect(cancellable.status).toBe(201);
+    const failedRenderId = crypto.randomUUID();
+    await h.sql`INSERT INTO motion_renders
+      (id,site_id,org_id,spec,brand_version,business_name,status,error)
+      VALUES (${failedRenderId},${s.id},${a.orgId},'{}'::jsonb,1,
+        'Mkt Kitchen','FAILED','FFmpeg exited before producing an MP4')`;
+    const workerFailure = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${cancellable.json.data.id}/reconcile`,
+      { cookie: a.cookie },
+    );
+    expect(workerFailure.status).toBe(200);
+    expect(workerFailure.json.data.failed).toBe(1);
+    expect(workerFailure.json.data.tasks).toContainEqual(
+      expect.objectContaining({ capability: "Motion Studio", state: "FAILED" }),
+    );
+    expect(
+      Number(
+        (
+          await h.sql`SELECT count(*)::int AS n FROM orchestration_events
+            WHERE run_id=${cancellable.json.data.id} AND kind='TASK_FAILED'
+              AND detail->>'sourceId'=${failedRenderId}`
+        )[0]!.n,
+      ),
+    ).toBe(1);
+    const cancelled = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${cancellable.json.data.id}/cancel`,
+      { cookie: a.cookie },
+    );
+    expect(cancelled.json.data.state).toBe("CANCELLED");
+    expect(
+      (
+        await h.sql`SELECT state,count(*)::int AS n FROM orchestration_tasks
+          WHERE run_id=${cancellable.json.data.id} GROUP BY state ORDER BY state`
+      ).map((row) => [String(row.state), Number(row.n)]),
+    ).toEqual([["CANCELLED", 3]]);
+    await expect(
+      h.sql`UPDATE orchestration_events SET kind='RUN_STARTED'
+        WHERE run_id=${started.json.data.id}`,
+    ).rejects.toThrow(/append-only/);
+  });
+
   it("interprets text into a confirmable route and flags queued posts about an ended offer", async () => {
     const { a, s } = await ready("mk4@example.com");
     const r = await h.call("POST", `/api/sites/${s.id}/intent`, {
@@ -434,6 +718,21 @@ d("voice-first intent and one-truth checks", () => {
         })
       ).status,
     ).toBe(400);
+    const plan = await h.call("POST", `/api/sites/${s.id}/plan`, {
+      cookie: a.cookie,
+      body: { objective: "Create a campaign for our lunch offer" },
+    });
+    expect(plan.status).toBe(200);
+    expect(plan.json.data).toMatchObject({
+      mode: "PLAN",
+      objective: "create_campaign",
+      route: "campaigns",
+      requiresApproval: true,
+      externalActions: [],
+      cost: { amountMinor: null },
+    });
+    expect(plan.json.data.specialists.length).toBeLessThanOrEqual(3);
+    expect(plan.json.data.steps.length).toBeGreaterThan(2);
 
     const before = (
       await h.call("GET", `/api/sites/${s.id}/presence`, { cookie: a.cookie })

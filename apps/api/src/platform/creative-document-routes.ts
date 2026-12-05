@@ -21,6 +21,7 @@ import {
   creativeDocumentSchema,
   editDocumentSchema,
   renderSlideSvg,
+  renderLogoProofSheetSvg,
   buildCreativeDocument,
 } from "./creative-documents.js";
 
@@ -629,6 +630,29 @@ export function registerCreativeDocumentRoutes(
             "Use exports with an authorized connected channel; a prepared package is not a published post.",
         },
       };
+    },
+  );
+  app.get(
+    "/api/sites/:id/creative-documents/:documentId/logo-proof-sheet",
+    async (req, reply) => {
+      const { id, documentId } = routeIds.parse(req.params);
+      const { row } = await docFor(req, id, documentId);
+      const source = creativeDocumentSchema.parse(row.source);
+      if (source.kind !== "logo")
+        throw new HttpError(
+          409,
+          "logo_required",
+          "Proof sheets are available for logo documents.",
+        );
+      const svg = renderLogoProofSheetSvg(source);
+      reply.header("content-type", "image/svg+xml; charset=utf-8");
+      reply.header(
+        "content-disposition",
+        'attachment; filename="krevstudio-logo-proof-sheet.svg"',
+      );
+      reply.header("x-content-type-options", "nosniff");
+      reply.header("cache-control", "private, no-store");
+      return reply.send(svg);
     },
   );
   app.get(

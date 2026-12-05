@@ -73,6 +73,14 @@ describe("SiteSpec v3 routing and history", () => {
     expect(hashSpec(a)).toBe(hashSpec(b));
     expect(renderSiteV3(a, ctx)).toEqual(renderSiteV3(b, ctx));
   });
+  it("keeps centered mastheads in one mobile header row", () => {
+    const spec = structuredClone(planDirectionsV3(barber).directions[0]!.spec);
+    spec.design.genome.headerStyle = "centered-stack";
+    const css = renderSiteV3(spec, ctx)["styles.css"]!;
+    expect(css).toContain(
+      ".hs-centered-stack .bar{flex-direction:row;justify-content:space-between",
+    );
+  });
   it("a content edit does not redesign: changing the phone leaves the genome and palette alone", () => {
     const d = composeDirections(barber)[0]!;
     const a = planSiteV3(barber, d).spec;

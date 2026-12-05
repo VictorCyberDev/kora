@@ -72,11 +72,14 @@ test("Meridian Bakes edits, persists, restores and exports a real motion timelin
   await page.getByLabel("Video format").selectOption("square");
   await page.getByRole("button", { name: "Generate directions" }).click();
   await page.getByRole("button", { name: /Editorial reveal/ }).click();
-  await expect(page.getByRole("group", { name: "Scenes" })).toBeVisible();
-  await page.getByRole("button", { name: "1. 2s" }).click();
+  const scenes = page.getByRole("group", { name: "Scenes" });
+  await expect(scenes).toBeVisible();
+  await scenes.getByRole("button", { name: /^1\./ }).click();
   await page.getByRole("button", { name: /1. text/ }).click();
-  await page
-    .getByLabel("Text", { exact: true })
+  const selectedLayer = page.getByRole("group", { name: "Selected layer" });
+  await expect(selectedLayer).toBeVisible();
+  await selectedLayer
+    .getByRole("textbox", { name: "Text", exact: true })
     .fill("Christmas cakes, baked to order");
   await page.getByLabel("Duration").fill("2.5");
   await page.getByLabel("Transition").selectOption("slide");
@@ -88,9 +91,12 @@ test("Meridian Bakes edits, persists, restores and exports a real motion timelin
   await page.reload();
   await page.getByRole("button", { name: "Video" }).click();
   await page.getByLabel("Open motion project").selectOption({ index: 1 });
+  await page.getByRole("button", { name: /1. text/ }).click();
   await expect(
-    page.getByDisplayValue("Christmas cakes, baked to order"),
-  ).toBeVisible();
+    page
+      .getByRole("group", { name: "Selected layer" })
+      .getByRole("textbox", { name: "Text", exact: true }),
+  ).toHaveValue("Christmas cakes, baked to order");
   await page.getByRole("button", { name: "Preview frames" }).click();
   await expect(page.getByAltText("Timeline preview")).toBeVisible();
   await page.getByRole("button", { name: "Play preview" }).click();

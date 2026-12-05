@@ -62,6 +62,8 @@ const variant = (
       motion: {
         preset: index === 1 ? "kinetic-type" : "editorial-reveal",
         easing: "ease-out",
+        cameraMove:
+          index === 0 ? "pan-left" : index === 1 ? "static" : "push-in",
         travel: index === 1 ? 0.25 : 0.12,
         scaleFrom: index === 2 ? 0.88 : 1,
       },
@@ -96,6 +98,8 @@ const variant = (
       motion: {
         preset: index === 2 ? "product-highlight" : "kinetic-type",
         easing: "ease-in-out",
+        cameraMove:
+          index === 0 ? "pan-right" : index === 1 ? "push-in" : "orbit",
         travel: 0.15,
         scaleFrom: index === 2 ? 0.94 : 1,
       },
@@ -110,6 +114,7 @@ const variant = (
       motion: {
         preset: "brand-motif",
         easing: "ease-out",
+        cameraMove: "pull-out",
         travel: 0.1,
         scaleFrom: 1,
       },

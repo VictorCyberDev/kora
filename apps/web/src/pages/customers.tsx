@@ -69,6 +69,7 @@ export function CustomersPage() {
   return (
     <div className="stack">
       <SuggestionsPanel />
+      <BusinessOperations siteId={id!} />
       <Async state={data}>
         {(d) => (
           <>
@@ -149,6 +150,257 @@ export function CustomersPage() {
         )}
       </Async>
     </div>
+  );
+}
+
+function BusinessOperations({ siteId }: { siteId: string }) {
+  const data = useLoad(
+    () => api<J>("GET", `/api/sites/${siteId}/operations`),
+    [siteId],
+    15000,
+  );
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (
+    event: FormEvent<HTMLFormElement>,
+    kind: "product" | "service",
+  ) => {
+    event.preventDefault();
+    setMessage(null);
+    setError(null);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const price = String(fields.get("price") ?? "").trim();
+    try {
+      if (kind === "product")
+        await api("POST", `/api/sites/${siteId}/products`, {
+          name: fields.get("name"),
+          description: fields.get("description"),
+          priceMinor: price ? Math.round(Number(price) * 100) : null,
+          currency: "NGN",
+          paymentUrl: String(fields.get("paymentUrl") ?? "").trim() || null,
+        });
+      else
+        await api("POST", `/api/sites/${siteId}/booking-services`, {
+          name: fields.get("name"),
+          description: fields.get("description"),
+          durationMinutes: Number(fields.get("durationMinutes")) || null,
+          priceMinor: price ? Math.round(Number(price) * 100) : null,
+          depositMinor: null,
+          currency: "NGN",
+        });
+      form.reset();
+      setMessage(kind === "product" ? "Product added." : "Service added.");
+      data.reload();
+    } catch (reason) {
+      setError(errText(reason));
+    }
+  };
+  const setStatus = async (
+    kind: "bookings" | "orders",
+    id: string,
+    status: string,
+  ) => {
+    setMessage(null);
+    setError(null);
+    try {
+      await api("PATCH", `/api/sites/${siteId}/${kind}/${id}/status`, {
+        status,
+      });
+      setMessage("Status updated.");
+      data.reload();
+    } catch (reason) {
+      setError(errText(reason));
+    }
+  };
+  const money = (minor: number, code: string) =>
+    new Intl.NumberFormat("en-NG", {
+      style: "currency",
+      currency: code,
+    }).format(minor / 100);
+  return (
+    <section className="card stack" aria-labelledby="business-operations-h">
+      <div>
+        <p className="k-overline">Sell and book</p>
+        <h2 id="business-operations-h">Products, services and requests</h2>
+        <p className="muted">
+          Requests appear here and in the customer inbox. An order is never
+          labelled paid until a payment provider verifies it.
+        </p>
+      </div>
+      <Async state={data}>
+        {(operations) => (
+          <>
+            <div className="k-grid2">
+              <form
+                className="stack"
+                aria-label="Add a product"
+                onSubmit={(event) => void submit(event, "product")}
+              >
+                <h3>Add a product</h3>
+                <label>
+                  Product name
+                  <input name="name" required maxLength={160} />
+                </label>
+                <label>
+                  Description
+                  <textarea name="description" maxLength={1200} rows={2} />
+                </label>
+                <label>
+                  Price in naira (optional)
+                  <input name="price" type="number" min="0" step="0.01" />
+                </label>
+                <label>
+                  Existing HTTPS payment link (optional)
+                  <input name="paymentUrl" type="url" pattern="https://.*" />
+                </label>
+                <button className="btn sm">Add product</button>
+              </form>
+              <form
+                className="stack"
+                aria-label="Add a bookable service"
+                onSubmit={(event) => void submit(event, "service")}
+              >
+                <h3>Add a bookable service</h3>
+                <label>
+                  Service name
+                  <input name="name" required maxLength={160} />
+                </label>
+                <label>
+                  Description
+                  <textarea name="description" maxLength={1200} rows={2} />
+                </label>
+                <label>
+                  Duration in minutes (optional)
+                  <input
+                    name="durationMinutes"
+                    type="number"
+                    min="5"
+                    max="1440"
+                  />
+                </label>
+                <label>
+                  Price in naira (optional)
+                  <input name="price" type="number" min="0" step="0.01" />
+                </label>
+                <button className="btn sm">Add service</button>
+              </form>
+            </div>
+            {(operations.products.length > 0 ||
+              operations.services.length > 0) && (
+              <div className="k-grid2">
+                <div>
+                  <h3>Catalogue</h3>
+                  <ul className="k-checks">
+                    {operations.products.map((product: J) => (
+                      <li className="k-check" key={product.id}>
+                        <strong>{product.name}</strong>
+                        <span className="muted">
+                          {product.priceMinor === null
+                            ? "Price on request"
+                            : money(product.priceMinor, product.currency)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h3>Services</h3>
+                  <ul className="k-checks">
+                    {operations.services.map((service: J) => (
+                      <li className="k-check" key={service.id}>
+                        <strong>{service.name}</strong>
+                        <span className="muted">
+                          {service.durationMinutes
+                            ? `${service.durationMinutes} min · `
+                            : ""}
+                          {service.priceMinor === null
+                            ? "Price on request"
+                            : money(service.priceMinor, service.currency)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+            {(operations.bookings.length > 0 ||
+              operations.orders.length > 0) && (
+              <div className="k-grid2">
+                <div>
+                  <h3>Booking requests</h3>
+                  {operations.bookings.map((booking: J) => (
+                    <article className="k-check stack" key={booking.id}>
+                      <strong>{booking.service_name}</strong>
+                      <span className="muted">{booking.status}</span>
+                      {booking.status === "REQUESTED" && (
+                        <div className="row">
+                          <button
+                            className="btn sm"
+                            onClick={() =>
+                              void setStatus(
+                                "bookings",
+                                booking.id,
+                                "CONFIRMED",
+                              )
+                            }
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            className="btn sm quiet"
+                            onClick={() =>
+                              void setStatus(
+                                "bookings",
+                                booking.id,
+                                "CANCELLED",
+                              )
+                            }
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+                <div>
+                  <h3>Order requests</h3>
+                  {operations.orders.map((order: J) => (
+                    <article className="k-check stack" key={order.id}>
+                      <strong>{money(order.totalMinor, order.currency)}</strong>
+                      <span className="muted">{order.status}</span>
+                      {order.status === "REQUESTED" && (
+                        <div className="row">
+                          <button
+                            className="btn sm"
+                            onClick={() =>
+                              void setStatus("orders", order.id, "CONFIRMED")
+                            }
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            className="btn sm quiet"
+                            onClick={() =>
+                              void setStatus("orders", order.id, "CANCELLED")
+                            }
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Async>
+      {message && <Notice kind="ok">{message}</Notice>}
+      {error && <Notice kind="bad">{error}</Notice>}
+    </section>
   );
 }
 

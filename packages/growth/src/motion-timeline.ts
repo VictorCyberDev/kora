@@ -2,6 +2,14 @@ import { z } from "zod";
 import { MOTION_FORMATS } from "./motion.js";
 
 export const MOTION_TIMELINE_VERSION = 2 as const;
+export const MOTION_CAMERA_MOVES = [
+  "static",
+  "pan-left",
+  "pan-right",
+  "push-in",
+  "pull-out",
+  "orbit",
+] as const;
 export const MOTION_TIMELINE_LIMITS = {
   maxDurationSec: 60,
   maxScenes: 20,
@@ -126,6 +134,7 @@ export const TimelineSceneSchema = z
           "brand-motif",
         ]),
         easing: z.enum(["linear", "ease-in", "ease-out", "ease-in-out"]),
+        cameraMove: z.enum(MOTION_CAMERA_MOVES).optional(),
         travel: z.number().finite().min(0).max(1).default(0.15),
         scaleFrom: z.number().finite().min(0.5).max(1.5).default(1),
       })

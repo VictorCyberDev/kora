@@ -84,7 +84,13 @@ test("Meridian Bakes creates a seven-day editable campaign with approval and man
   await page.getByRole("button", { name: "New campaign" }).click();
   const form = page.getByRole("form", { name: "New campaign" });
   await form.getByLabel("Name").fill("Meridian seven-day launch");
-  await form.getByLabel("Offer").selectOption("christmas-cakes");
+  const offer = form.locator('select[name="offer"]');
+  await expect(offer.locator("option")).toHaveCount(2);
+  await offer.selectOption({ index: 1 });
+  await expect(offer).toHaveValue("christmas-cakes");
+  await expect(offer.locator("option:checked")).toHaveText(
+    "Celebration cake orders",
+  );
   await form.getByLabel("Audience").fill("Local cake and bakery customers");
   await form
     .getByLabel("Campaign brief")

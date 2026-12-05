@@ -103,6 +103,11 @@ describe("marketing agent", () => {
         r.policy.authority,
       );
       expect(r.approvalNeeded).toBe(r.policy.authority === "APPROVAL_REQUIRED");
+      expect(r.proposedAction).toMatch(/\w/);
+      expect(["low", "medium", "high"]).toContain(r.effort);
+      expect(r.dependencies.length).toBeGreaterThan(0);
+      expect(r.capabilities.length).toBeGreaterThan(0);
+      expect(r.measurementCriteria.length).toBeGreaterThan(0);
     }
     expect(new Set(rs.map((r) => r.key)).size).toBe(rs.length);
   });
@@ -122,6 +127,21 @@ describe("marketing agent", () => {
         (r) => r.rule === "site_incident_hold",
       ),
     ).toBe(true);
+  });
+  it("sends a branded but unpublished business to the template gallery", () => {
+    const graph = buildPresenceGraph({
+      ...pin,
+      site: { ...pin.site, published: false },
+    });
+    const recommendation = recommend(base({ graph })).find(
+      (item) => item.rule === "website_not_published",
+    );
+    expect(recommendation).toMatchObject({
+      confidence: "high",
+      koraCanExecute: false,
+      action: { type: "open", to: "templates" },
+    });
+    expect(recommendation?.evidence[0]?.source).toBe("Presence");
   });
   it("flags an ended offer, and does not promote an ended or recently promoted one", () => {
     const rs = recommend(

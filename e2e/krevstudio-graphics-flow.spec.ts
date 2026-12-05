@@ -46,6 +46,9 @@ test("Meridian Bakes creates a brand logo, flyer, poster, social post and editab
     await expect(
       page.getByRole("heading", { name: "Creative workspace" }),
     ).toBeVisible();
+    await expect(page.getByLabel("Direction")).toHaveText(
+      /Editorial clarity.*Cinematic focus.*Asymmetric energy/s,
+    );
     await page.getByLabel("Format").selectOption("logo");
     await page.getByLabel("Project title").fill("Meridian identity");
     await page.getByLabel("Headline or wordmark").fill("Meridian Bakes");

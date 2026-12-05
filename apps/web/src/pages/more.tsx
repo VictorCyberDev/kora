@@ -87,6 +87,7 @@ export function SiteShell() {
               [`${base}/create`, "Create"],
               [`${base}/images`, "Images"],
               [`${base}/creative-studio`, "Graphics & logos"],
+              [`${base}/templates`, "Website templates"],
               [`${base}/website-studio`, "Website editor"],
               [`${base}/build`, "Build"],
             ],
@@ -277,9 +278,19 @@ export function DeploymentsPage() {
 
 export function DomainsPage() {
   const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const d = useLoad(() => api("GET", `/api/sites/${id}/domains`), [id]);
+  const email = useLoad(
+    () => api("GET", `/api/sites/${id}/business-email`),
+    [id],
+  );
   const [err, setErr] = useState<string | null>(null);
+  const [emailErr, setEmailErr] = useState<string | null>(null);
   const [res, setRes] = useState<J | null>(null);
+  const [domainResults, setDomainResults] = useState<J[]>([]);
+  const [domainSearchBusy, setDomainSearchBusy] = useState(false);
+  const [selectedDomain, setSelectedDomain] = useState<J | null>(null);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
   const connect = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErr(null);
@@ -303,6 +314,121 @@ export function DomainsPage() {
       setErr(errText(x));
     }
   };
+  const searchDomains = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setErr(null);
+    setDomainSearchBusy(true);
+    try {
+      const response = await api("POST", `/api/sites/${id}/domains/search`, {
+        query: new FormData(e.currentTarget).get("query"),
+      });
+      setDomainResults(response.data ?? []);
+    } catch (x) {
+      setErr(errText(x));
+      setDomainResults([]);
+    } finally {
+      setDomainSearchBusy(false);
+    }
+  };
+  const purchaseDomain = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedDomain) return;
+    setErr(null);
+    setPurchaseBusy(true);
+    const form = new FormData(e.currentTarget);
+    try {
+      const result = await api("POST", `/api/sites/${id}/domains/purchase`, {
+        hostname: selectedDomain.hostname,
+        expectedPriceMinor: selectedDomain.priceMinor,
+        currency: selectedDomain.currency,
+        approvalText: form.get("approvalText"),
+      });
+      window.location.assign(result.checkout.authorizationUrl);
+    } catch (x) {
+      setErr(errText(x));
+      setPurchaseBusy(false);
+    }
+  };
+  const confirmDomainOrder = async (orderId: string) => {
+    setErr(null);
+    setPurchaseBusy(true);
+    try {
+      await api("POST", `/api/domain-orders/${orderId}/confirm`, {});
+      d.reload();
+    } catch (error) {
+      setErr(errText(error));
+    } finally {
+      setPurchaseBusy(false);
+    }
+  };
+  useEffect(() => {
+    const orderId = searchParams.get("domainOrder");
+    if (!orderId) return;
+    setPurchaseBusy(true);
+    void api("POST", `/api/domain-orders/${orderId}/confirm`, {}).then(
+      () => {
+        setErr(null);
+        d.reload();
+        setSearchParams({}, { replace: true });
+        setPurchaseBusy(false);
+      },
+      (error) => {
+        setErr(errText(error));
+        setSearchParams({}, { replace: true });
+        setPurchaseBusy(false);
+      },
+    );
+  }, [searchParams, setSearchParams]);
+  const provisionEmail = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setEmailErr(null);
+    const form = new FormData(e.currentTarget);
+    try {
+      await api("POST", `/api/sites/${id}/business-email/provision`, {
+        domainId: form.get("domainId"),
+        businessName: form.get("businessName"),
+        adminEmail: form.get("adminEmail"),
+        firstName: form.get("firstName"),
+        lastName: form.get("lastName"),
+        providerTermsAccepted: form.get("providerTermsAccepted") === "on",
+        paidProvisioningApproved: form.get("paidProvisioningApproved") === "on",
+      });
+      email.reload();
+    } catch (x) {
+      setEmailErr(errText(x));
+    }
+  };
+  const verifyEmail = async (tenantId: string) => {
+    setEmailErr(null);
+    try {
+      await api("POST", `/api/business-email/${tenantId}/verify`, {});
+      email.reload();
+    } catch (x) {
+      setEmailErr(errText(x));
+    }
+  };
+  const createMailbox = async (
+    tenantId: string,
+    e: FormEvent<HTMLFormElement>,
+  ) => {
+    e.preventDefault();
+    setEmailErr(null);
+    const form = new FormData(e.currentTarget);
+    try {
+      await api("POST", `/api/business-email/${tenantId}/mailboxes`, {
+        localPart: form.get("localPart"),
+        displayName: form.get("displayName"),
+        firstName: form.get("firstName"),
+        lastName: form.get("lastName"),
+        temporaryPassword: form.get("temporaryPassword"),
+        paidSeatApproved: form.get("paidSeatApproved") === "on",
+      });
+      e.currentTarget.reset();
+      email.reload();
+    } catch (x) {
+      setEmailErr(errText(x));
+    }
+  };
   return (
     <Async state={d}>
       {(x: J) => (
@@ -318,12 +444,157 @@ export function DomainsPage() {
             </form>
             {err && <Notice kind="bad">{err}</Notice>}
             <div className="row">
-              <button className="btn quiet" disabled aria-disabled="true">
+              <button
+                className="btn quiet"
+                disabled={!x.purchase.available}
+                aria-disabled={!x.purchase.available}
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById("domain-search")
+                    ?.scrollIntoView({ behavior: "smooth", block: "center" })
+                }
+              >
                 Buy a domain
               </button>
-              <span className="small muted">{x.purchase.reason}</span>
+              <span className="small muted">
+                {x.purchase.reason ??
+                  "Search a domain, approve the exact live price, then pay securely."}
+              </span>
             </div>
+            {x.search?.available && (
+              <form
+                id="domain-search"
+                className="stack"
+                onSubmit={searchDomains}
+              >
+                <label>
+                  Find a domain
+                  <span className="small muted">
+                    Live availability and registrar pricing via{" "}
+                    {x.search.provider}
+                  </span>
+                  <div className="row">
+                    <input
+                      className="grow"
+                      name="query"
+                      placeholder="meridianbakes or meridianbakes.com"
+                      minLength={2}
+                      required
+                    />
+                    <button className="btn" disabled={domainSearchBusy}>
+                      {domainSearchBusy ? "Checking…" : "Search"}
+                    </button>
+                  </div>
+                </label>
+                {domainResults.length > 0 && (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Domain</th>
+                        <th>Availability</th>
+                        <th>Registrar price</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {domainResults.map((result) => (
+                        <tr key={result.hostname}>
+                          <td className="mono">{result.hostname}</td>
+                          <td>
+                            {result.available ? "Available" : "Taken"}
+                            {result.available &&
+                              x.purchase.available &&
+                              result.priceMinor != null &&
+                              result.currency && (
+                                <button
+                                  className="btn sm quiet"
+                                  type="button"
+                                  style={{ marginLeft: 8 }}
+                                  onClick={() => setSelectedDomain(result)}
+                                >
+                                  Select
+                                </button>
+                              )}
+                          </td>
+                          <td>
+                            {result.priceMinor != null && result.currency
+                              ? new Intl.NumberFormat(undefined, {
+                                  style: "currency",
+                                  currency: result.currency,
+                                }).format(result.priceMinor / 100)
+                              : "Price unavailable"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </form>
+            )}
+            {selectedDomain && (
+              <form className="card stack" onSubmit={purchaseDomain}>
+                <h4 style={{ margin: 0 }}>Approve domain purchase</h4>
+                <p className="small">
+                  Krevstudio will recheck availability and price before opening
+                  Paystack. Registration begins only after Paystack verifies the
+                  payment server-side. Automatic renewal is off.
+                </p>
+                <p className="mono small">
+                  REGISTER {selectedDomain.hostname} FOR{" "}
+                  {selectedDomain.priceMinor} {selectedDomain.currency}
+                </p>
+                <label>
+                  Type the line above exactly
+                  <input name="approvalText" autoComplete="off" required />
+                </label>
+                <div className="row">
+                  <button className="btn" disabled={purchaseBusy}>
+                    {purchaseBusy ? "Verifying…" : "Continue to payment"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn quiet"
+                    onClick={() => setSelectedDomain(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
+          {x.orders?.length > 0 && (
+            <div className="card stack">
+              <h3>Domain orders</h3>
+              <ul className="timeline">
+                {x.orders.map((order: J) => (
+                  <li key={order.id}>
+                    <strong>{order.hostname}</strong>{" "}
+                    <Status
+                      kind={
+                        order.state === "DNS_REQUIRED"
+                          ? "ok"
+                          : order.state === "FAILED"
+                            ? "bad"
+                            : "wait"
+                      }
+                    >
+                      {order.state.replaceAll("_", " ").toLowerCase()}
+                    </Status>
+                    {order.state === "PAYMENT_PENDING" && (
+                      <button
+                        className="btn sm quiet"
+                        type="button"
+                        disabled={purchaseBusy}
+                        onClick={() => confirmDomainOrder(order.id)}
+                      >
+                        Verify payment
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {x.domains.map((dm: J) => (
             <div className="card stack" key={dm.id}>
               <div className="row between">
@@ -398,6 +669,192 @@ export function DomainsPage() {
             </div>
           ))}
           {res?.detail && <Notice>{res.detail}</Notice>}
+          <Async state={email}>
+            {(mail: J) => (
+              <div className="stack">
+                <div className="card stack">
+                  <div className="row between">
+                    <div>
+                      <h3 style={{ margin: 0 }}>Professional email</h3>
+                      <p className="small muted">
+                        Create branded mailboxes after your domain is verified.
+                      </p>
+                    </div>
+                    <Status kind={mail.capability.configured ? "ok" : "warn"}>
+                      {mail.capability.configured
+                        ? `${mail.capability.provider} ready`
+                        : "Provider not commissioned"}
+                    </Status>
+                  </div>
+                  {emailErr && <Notice kind="bad">{emailErr}</Notice>}
+                  {mail.capability.configured && mail.tenants.length === 0 && (
+                    <form className="stack" onSubmit={provisionEmail}>
+                      <div className="row">
+                        <label className="grow">
+                          Active domain
+                          <select name="domainId" required>
+                            <option value="">Choose a domain</option>
+                            {x.domains
+                              .filter((domain: J) => domain.state === "ACTIVE")
+                              .map((domain: J) => (
+                                <option key={domain.id} value={domain.id}>
+                                  {domain.hostname}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <label className="grow">
+                          Business name
+                          <input name="businessName" required maxLength={120} />
+                        </label>
+                      </div>
+                      <div className="row">
+                        <label className="grow">
+                          Administrator address
+                          <input name="adminEmail" type="email" required />
+                        </label>
+                        <label>
+                          First name
+                          <input name="firstName" required maxLength={80} />
+                        </label>
+                        <label>
+                          Last name
+                          <input name="lastName" required maxLength={80} />
+                        </label>
+                      </div>
+                      <label className="row">
+                        <input
+                          name="providerTermsAccepted"
+                          type="checkbox"
+                          required
+                        />
+                        I accept the email provider's terms.
+                      </label>
+                      <label className="row">
+                        <input
+                          name="paidProvisioningApproved"
+                          type="checkbox"
+                          required
+                        />
+                        I explicitly approve provisioning and any displayed
+                        provider charge.
+                      </label>
+                      <button className="btn">Provision business email</button>
+                    </form>
+                  )}
+                </div>
+                {mail.tenants.map((tenant: J) => (
+                  <div className="card stack" key={tenant.id}>
+                    <div className="row between">
+                      <h3 style={{ margin: 0 }}>{tenant.domain}</h3>
+                      <Status kind={tenant.state === "ACTIVE" ? "ok" : "warn"}>
+                        {tenant.state.replaceAll("_", " ").toLowerCase()}
+                      </Status>
+                    </div>
+                    {tenant.state !== "ACTIVE" && (
+                      <>
+                        <p className="small">
+                          Add these records at your DNS provider, then check
+                          again.
+                        </p>
+                        <div className="table-wrap">
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>Type</th>
+                                <th>Name</th>
+                                <th>Value</th>
+                                <th>Priority</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {tenant.dnsRecords.map(
+                                (record: J, index: number) => (
+                                  <tr key={`${record.name}-${index}`}>
+                                    <td>{record.type}</td>
+                                    <td className="mono">{record.name}</td>
+                                    <td className="mono">{record.value}</td>
+                                    <td>{record.priority ?? "—"}</td>
+                                  </tr>
+                                ),
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                        <button
+                          className="btn sm"
+                          onClick={() => void verifyEmail(tenant.id)}
+                        >
+                          Check email DNS
+                        </button>
+                      </>
+                    )}
+                    {tenant.state === "ACTIVE" && (
+                      <form
+                        className="stack"
+                        onSubmit={(e) => void createMailbox(tenant.id, e)}
+                      >
+                        <div className="row">
+                          <label className="grow">
+                            Address before @<input name="localPart" required />
+                          </label>
+                          <label className="grow">
+                            Display name
+                            <input name="displayName" required />
+                          </label>
+                        </div>
+                        <div className="row">
+                          <label>
+                            First name
+                            <input name="firstName" required />
+                          </label>
+                          <label>
+                            Last name
+                            <input name="lastName" required />
+                          </label>
+                          <label className="grow">
+                            Temporary password
+                            <input
+                              name="temporaryPassword"
+                              type="password"
+                              minLength={12}
+                              required
+                            />
+                          </label>
+                        </div>
+                        <label className="row">
+                          <input
+                            name="paidSeatApproved"
+                            type="checkbox"
+                            required
+                          />
+                          I approve creation of this provider mailbox seat.
+                        </label>
+                        <button className="btn sm">Create mailbox</button>
+                      </form>
+                    )}
+                    <ul className="clean-list">
+                      {mail.mailboxes
+                        .filter((box: J) => box.tenantId === tenant.id)
+                        .map((box: J) => (
+                          <li key={box.id} className="row between">
+                            <span>
+                              {box.displayName} ·{" "}
+                              <span className="mono">{box.address}</span>
+                            </span>
+                            <Status
+                              kind={box.state === "ACTIVE" ? "ok" : "warn"}
+                            >
+                              {box.state.toLowerCase()}
+                            </Status>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Async>
           <p className="small muted">
             Registrars configured:{" "}
             {x.providers

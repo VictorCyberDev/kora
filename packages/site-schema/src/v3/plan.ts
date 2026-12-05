@@ -1121,12 +1121,17 @@ export function planSiteV3(
   );
   const strategy = direction.strategy;
   // With several good owner photographs the design becomes photography-led; with none it stays typographic or graphic.
-  const effGenome =
+  const mediaGenome =
     mp.source === "owner" &&
     mp.ownerCount >= 3 &&
     g.imageDominance !== "dominant"
       ? { ...g, imageDominance: "dominant" as const }
       : g;
+  const effGenome =
+    designEffects.has("restrained-motion") &&
+    mediaGenome.motionIntensity === "expressive"
+      ? { ...mediaGenome, motionIntensity: "measured" as const }
+      : mediaGenome;
   const logo = opts.ownerLogo
     ? {
         url: opts.ownerLogo.url,

@@ -14,6 +14,16 @@ const AUTH: Record<string, string> = {
   APPROVAL_REQUIRED: "Krevstudio will ask you before anything goes public.",
   DENY: "Krevstudio will not do this for you.",
 };
+const VERSION_LABELS: Record<string, string> = {
+  businessProfile: "Business profile",
+  brandOs: "BrandOS",
+  website: "Website",
+  graphicsDocuments: "Graphics projects",
+  graphicsRevision: "Graphics revision",
+  motionProjects: "Motion projects",
+  motionRevision: "Motion revision",
+  campaigns: "Campaigns",
+};
 
 type Rec = {
   start(): void;
@@ -39,13 +49,20 @@ function TellKrevstudio({ id }: { id: string }) {
   const nav = useNavigate();
   const [text, setText] = useState("");
   const [intent, setIntent] = useState<J | null>(null);
+  const [run, setRun] = useState<J | null>(null);
+  const [comparison, setComparison] = useState<J | null>(null);
+  const [starting, setStarting] = useState(false);
   const [listening, setListening] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const Speech = speechCtor();
   const ask = async (t: string) => {
     setErr(null);
+    setRun(null);
+    setComparison(null);
     try {
-      setIntent(await api<J>("POST", `/api/sites/${id}/intent`, { text: t }));
+      setIntent(
+        await api<J>("POST", `/api/sites/${id}/plan`, { objective: t }),
+      );
     } catch (e) {
       setErr(errText(e));
     }
@@ -73,6 +90,121 @@ function TellKrevstudio({ id }: { id: string }) {
         ? `/app/sites/${id}/today`
         : `/app/sites/${id}/${intent.route}`;
     nav(to === `/app/sites/${id}/health` ? "/app/operations" : to);
+  };
+  const start = async () => {
+    if (!intent) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const mode =
+        intent.objective === "improve_business" ? "IMPROVE" : "BUILD";
+      setRun(
+        await api<J>("POST", `/api/sites/${id}/orchestration-runs`, {
+          objective: text,
+          mode,
+          approved: true,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      );
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+  const reconcile = async () => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const next = await api<J>(
+        "POST",
+        `/api/sites/${id}/orchestration-runs/${run.id}/reconcile`,
+      );
+      setRun({ ...run, ...next });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+  const retry = async (taskId: string) => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const task = await api<J>(
+        "POST",
+        `/api/sites/${id}/orchestration-runs/${run.id}/tasks/${taskId}/retry`,
+        { reason: "Owner requested a bounded retry from Today" },
+      );
+      setRun({
+        ...run,
+        tasks: run.tasks.map((current: J) =>
+          current.id === taskId ? { ...current, ...task } : current,
+        ),
+      });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+  const approve = async (taskId: string) => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const task = await api<J>(
+        "POST",
+        `/api/sites/${id}/orchestration-runs/${run.id}/tasks/${taskId}/approve`,
+        { approved: true },
+      );
+      setRun({
+        ...run,
+        state: task.runState,
+        tasks: run.tasks.map((current: J) =>
+          current.id === taskId ? { ...current, ...task } : current,
+        ),
+      });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+  const cancel = async () => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      const cancelled = await api<J>(
+        "POST",
+        `/api/sites/${id}/orchestration-runs/${run.id}/cancel`,
+      );
+      setRun({ ...run, ...cancelled });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+  const compareVersions = async () => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      setComparison(
+        await api<J>(
+          "GET",
+          `/api/sites/${id}/orchestration-runs/${run.id}/version-comparison`,
+        ),
+      );
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
   };
   return (
     <section className="card stack" aria-labelledby="tell-h">
@@ -109,14 +241,132 @@ function TellKrevstudio({ id }: { id: string }) {
       {intent && (
         <div className="stack" role="status">
           <p>{intent.summary}</p>
-          {intent.intent !== "unknown" && (
+          <p className="small muted">
+            Plan Mode selected {intent.specialists.join(", ")}. Planning does
+            not spend credits or perform an external action.
+          </p>
+          {intent.cost.reservations.length > 0 && (
+            <Notice kind="info">
+              Before execution, Krevstudio will atomically reserve{" "}
+              {intent.cost.reservations
+                .map(
+                  (reservation: J) =>
+                    `${reservation.quantity} ${String(reservation.dimension).toLowerCase().replaceAll("_", " ")}`,
+                )
+                .join(", ")}
+              . Nothing is reserved during planning.
+            </Notice>
+          )}
+          {intent.missing.length > 0 && (
+            <Notice kind="info">
+              Before Build: {intent.missing.join("; ")}.
+            </Notice>
+          )}
+          <ol className="k-notes">
+            {intent.steps.map((step: J) => (
+              <li key={step.id}>
+                <strong>{step.title}</strong>{" "}
+                <span className="muted">
+                  ({step.capability} · {step.status.toLowerCase()})
+                </span>
+              </li>
+            ))}
+          </ol>
+          {intent.objective !== "unknown" && (
             <div className="row">
+              <button className="btn sm" disabled={starting} onClick={start}>
+                {starting
+                  ? "Starting…"
+                  : intent.objective === "improve_business"
+                    ? "Approve Improve mode"
+                    : "Approve Build mode"}
+              </button>
               <button className="btn sm" onClick={go}>
-                Yes, take me there
+                Open without a session
               </button>
               <button className="btn sm quiet" onClick={() => setIntent(null)}>
                 No
               </button>
+            </div>
+          )}
+          {run && (
+            <div className="stack" aria-live="polite">
+              <Notice kind={run.state === "BLOCKED" ? "info" : "ok"}>
+                {run.state === "COMPLETED"
+                  ? "You approved the completed result. The session is preserved with its evidence and audit history."
+                  : run.state === "CANCELLED"
+                    ? "The session was cancelled. Completed artifacts remain available; no pending step will continue."
+                    : run.state === "BLOCKED"
+                      ? "The session is saved, but prerequisite facts or approvals must be completed first."
+                      : `${run.mode === "IMPROVE" ? "Improve" : "Build"} session started. No provider action, payment or publication was performed.`}
+              </Notice>
+              <ol className="k-notes">
+                {run.tasks.map((task: J) => (
+                  <li key={task.id}>
+                    <strong>{task.title}</strong>{" "}
+                    <span className="muted">({task.state.toLowerCase()})</span>{" "}
+                    {task.state !== "BLOCKED" && (
+                      <Link to={`/app/sites/${id}/${task.route}`}>
+                        Open {task.capability}
+                      </Link>
+                    )}
+                    {task.state === "FAILED" && (
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        disabled={starting || Number(task.attempts ?? 0) >= 3}
+                        onClick={() => void retry(task.id)}
+                      >
+                        {Number(task.attempts ?? 0) >= 3
+                          ? "Retry limit reached"
+                          : "Retry failed step"}
+                      </button>
+                    )}
+                    {task.state === "OWNER_REVIEW" && (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={starting}
+                        onClick={() => void approve(task.id)}
+                      >
+                        Approve result
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              <div className="row">
+                <button
+                  className="btn sm ghost"
+                  disabled={starting}
+                  onClick={reconcile}
+                >
+                  Check completed work
+                </button>
+                <button
+                  className="btn sm ghost"
+                  disabled={starting}
+                  onClick={() => void compareVersions()}
+                >
+                  Compare versions
+                </button>
+                {["ACTIVE", "BLOCKED"].includes(run.state) && (
+                  <button
+                    className="btn sm quiet"
+                    disabled={starting}
+                    onClick={() => void cancel()}
+                  >
+                    Cancel session
+                  </button>
+                )}
+              </div>
+              {comparison && (
+                <Notice kind="info">
+                  {comparison.changed
+                    ? `${comparison.changes.length} project area${comparison.changes.length === 1 ? " has" : "s have"} changed since this session started: ${comparison.changes.map((change: J) => `${VERSION_LABELS[change.capability] ?? change.capability} (${change.before} → ${change.after})`).join(", ")}.`
+                    : "No tracked business or creative version has changed since this session started."}
+                </Notice>
+              )}
             </div>
           )}
         </div>
@@ -157,6 +407,7 @@ export function TodayPage() {
       presence: "presence",
       health: "../operations",
       calendar: "calendar",
+      templates: "templates",
     };
     if (to && map[to])
       nav(
@@ -204,15 +455,30 @@ export function TodayPage() {
         {(a) =>
           a.actions.length === 0 ? null : (
             <section className="card stack" aria-labelledby="do-h">
-              <p className="k-overline">Do next</p>
+              <p className="k-overline">Growth Advisor</p>
               <h2 id="do-h" style={{ margin: 0 }}>
                 What needs you today
               </h2>
+              <p className="muted">
+                Ranked from current business evidence. Krevstudio opens the
+                workflow; you remain in control of every public action.
+              </p>
               <ul className="k-checks">
                 {a.actions.map((x: J) => (
                   <li key={x.id} className="k-check">
                     <Link className="k-lead" to={todayActionPath(id!, x.to)}>
-                      <strong>{x.title}</strong>
+                      <span className="row between">
+                        <strong>{x.title}</strong>
+                        <Status
+                          kind={x.priority === "critical" ? "bad" : "wait"}
+                        >
+                          {x.priority === "critical"
+                            ? "Critical"
+                            : x.priority === "high"
+                              ? "High priority"
+                              : "Recommended"}
+                        </Status>
+                      </span>
                       <span className="muted">{x.why}</span>
                       <span className="small muted">{x.expectedOutcome}</span>
                       <span className="small muted">
@@ -306,6 +572,32 @@ export function TodayPage() {
                     <p className="muted">
                       {AUTH[r.rec.policy.authority]} {r.rec.policy.reason}
                     </p>
+                    {r.rec.proposedAction && (
+                      <details>
+                        <summary>Execution and measurement</summary>
+                        <p>{r.rec.proposedAction}</p>
+                        <p className="small muted">
+                          Effort: {r.rec.effort} · Krevstudio capabilities:{" "}
+                          {(r.rec.capabilities ?? []).join(", ")}
+                        </p>
+                        <strong>Needs</strong>
+                        <ul className="k-notes">
+                          {(r.rec.dependencies ?? []).map(
+                            (dependency: string) => (
+                              <li key={dependency}>{dependency}</li>
+                            ),
+                          )}
+                        </ul>
+                        <strong>Success is recorded when</strong>
+                        <ul className="k-notes">
+                          {(r.rec.measurementCriteria ?? []).map(
+                            (criterion: string) => (
+                              <li key={criterion}>{criterion}</li>
+                            ),
+                          )}
+                        </ul>
+                      </details>
+                    )}
                     <div className="row">
                       <button
                         className="btn sm"

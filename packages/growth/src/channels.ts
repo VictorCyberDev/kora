@@ -59,7 +59,7 @@ export const CHANNEL_MATRIX: Record<ChannelProvider, ChannelSpec> = {
     }),
     notes: [
       "Needs an Instagram professional account linked to a Facebook Page.",
-      "Connection and account verification are implemented; live media posting remains manual until Krevstudio can provide Meta with an approved public media URL and app review is complete.",
+      "MP4 Reels use Meta's resumable upload and can publish after app review; images and carousels remain manual until Krevstudio can provide Meta with a secure approved media URL.",
       "Instagram has no native scheduling here: Kora holds the post and publishes it at the time you chose.",
       "Stories and reels follow Instagram's own format rules.",
     ],

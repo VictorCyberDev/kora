@@ -537,10 +537,15 @@ d("domains", () => {
     ).json.data;
     const buy = await h.call("POST", `/api/sites/${site.id}/domains/purchase`, {
       cookie: o.cookie,
-      body: { hostname: "x.com" },
+      body: {
+        hostname: "x.com",
+        expectedPriceMinor: 1000,
+        currency: "USD",
+        approvalText: "REGISTER x.com FOR 1000 USD",
+      },
     });
     expect(buy.status).toBe(501);
-    expect(buy.json.message).toMatch(/never registers a domain without/);
+    expect(buy.json.message).toMatch(/registrar.*not configured/i);
     expect(
       (
         await h.call("POST", `/api/sites/${site.id}/domains/search`, {

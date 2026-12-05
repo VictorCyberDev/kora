@@ -22,13 +22,20 @@ import {
   criticV3,
   gradeByDimension,
   inferBrandOs,
+  paletteFromColorway,
+  parseSiteSpecV3,
+  personalizeWebsiteTemplate,
+  materializeTemplateLaunchKit,
+  PREMIUM_TEMPLATES_100,
+  PREMIUM_TEMPLATE_ACCEPTANCE_100,
+  premiumTemplateById,
   type AnySiteSpec,
   type StructuredEdit,
 } from "@kora/site-schema";
 import { budgetBreaches } from "@kora/growth";
 import { BrandOsStore, learnedTaste } from "./brand-os-store.js";
 import { previewDirections } from "./directions.js";
-import { fatigueAvoid, tasteSignals } from "@kora/creative";
+import { brandOsHash, fatigueAvoid, tasteSignals } from "@kora/creative";
 import { designContext } from "./design-context.js";
 import type { DirectionTrace } from "./author.js";
 import { loadOwnerMedia, mediaBase } from "./owner-media-loader.js";
@@ -582,6 +589,482 @@ export function registerRoutes(app: FastifyInstance, d: RouteDeps) {
       parentId,
     });
   };
+
+  const templateIdParam = z.object({
+    templateId: z.string().regex(/^krev-[a-z0-9-]{4,80}$/),
+  });
+  const templateSummary = (
+    template: (typeof PREMIUM_TEMPLATES_100)[number],
+  ) => ({
+    templateId: template.templateId,
+    templateVersion: template.templateVersion,
+    status: template.status,
+    industry: template.industry,
+    subIndustry: template.subIndustry,
+    designDirection: template.designDirection,
+    layoutFamily: template.layoutFamily,
+    summary: template.summary,
+    tags: template.tags,
+    pageStructure: template.pageStructure,
+    designTokens: template.designTokens,
+    swatches: [
+      template.baseSpec.design.palette.background,
+      template.baseSpec.design.palette.foreground,
+      template.baseSpec.design.palette.primary,
+      template.baseSpec.design.palette.accent,
+    ],
+    supportedFeatures: template.supportedFeatures,
+    creativeStyleContract: template.creativeStyleContract,
+    previewAssets: template.previewAssets,
+    licenseProvenance: template.licenseProvenance,
+  });
+  const applyApprovedBrand = async (
+    siteId: string,
+    spec: ReturnType<typeof personalizeWebsiteTemplate>,
+  ) => {
+    const latest = await brandOs.latest(siteId);
+    if (!latest) return spec;
+    const approved = latest.brandOs;
+    return parseSiteSpecV3({
+      ...spec,
+      brand: {
+        osVersion: latest.version,
+        osHash: brandOsHash(approved),
+        directionId: approved.directionId,
+        grammarId: approved.grammarId,
+        directionName: latest.directionName,
+        strategy: approved.strategy,
+      },
+      design: {
+        ...spec.design,
+        genome: approved.genome,
+        palette: paletteFromColorway({
+          id: approved.visual.colorwayId,
+          label: "Approved BrandOS",
+          bg: approved.visual.palette.background,
+          fg: approved.visual.palette.foreground,
+          primary: approved.visual.palette.primary,
+          secondary: approved.visual.palette.secondary,
+          accent: approved.visual.palette.accent,
+          mode: approved.visual.mode,
+        }),
+        colorwayId: approved.visual.colorwayId,
+        mode: approved.visual.mode,
+      },
+      artDirection: approved.media.briefs,
+      meta: {
+        ...spec.meta,
+        appliedDesignRules: [
+          ...new Set([
+            ...spec.meta.appliedDesignRules,
+            `brand-os:${latest.version}@${latest.hash}`,
+          ]),
+        ],
+      },
+    });
+  };
+  const templatePreviews = new Map<
+    string,
+    { userId: string; expires: number; files: Record<string, string> }
+  >();
+  const templateRequestSchema = designBriefSchema.partial().extend({
+    creationMode: z
+      .enum(["quick-start", "ai-guided", "custom-creative", "expert-edit"])
+      .default("quick-start"),
+    instruction: z.string().trim().max(1000).optional(),
+  });
+  const prepareTemplate = async (
+    template: NonNullable<ReturnType<typeof premiumTemplateById>>,
+    site: NonNullable<Awaited<ReturnType<PlatformStore["getSite"]>>>,
+    body: z.infer<typeof templateRequestSchema>,
+  ) => {
+    const currentRow = site.currentVersionId
+      ? await platform.getVersionRow(site.id, site.currentVersionId)
+      : null;
+    const currentBusiness = currentRow
+      ? parseAnySiteSpec(currentRow.spec).business
+      : null;
+    const brief = designBriefSchema.parse({
+      ...(currentBusiness
+        ? {
+            description: currentBusiness.description,
+            industry: currentBusiness.industry,
+            ...(currentBusiness.location
+              ? { location: currentBusiness.location }
+              : {}),
+            ...(currentBusiness.phone ? { phone: currentBusiness.phone } : {}),
+            ...(currentBusiness.whatsapp
+              ? { whatsapp: currentBusiness.whatsapp }
+              : {}),
+            ...(currentBusiness.email ? { email: currentBusiness.email } : {}),
+          }
+        : {}),
+      ...body,
+      name: body.name ?? site.name,
+      description:
+        body.description ??
+        (site.description.trim().length >= 12
+          ? site.description
+          : currentBusiness?.description),
+      industry: body.industry ?? template.subIndustry,
+    });
+    let spec = personalizeWebsiteTemplate(
+      template,
+      brief,
+      await ownerPlan(site.id, site.orgId, brief.industry),
+    );
+    spec = await applyApprovedBrand(site.id, spec);
+    const instruction =
+      body.instruction ??
+      (body.creationMode === "custom-creative" ? body.feel : undefined);
+    if (
+      instruction &&
+      (body.creationMode === "ai-guided" ||
+        body.creationMode === "custom-creative")
+    ) {
+      const edited = await author.edit(spec, { instruction });
+      if (edited.spec.version !== 3)
+        throw new HttpError(
+          422,
+          "template_edit_rejected",
+          "The requested template edit did not produce an editable SiteSpec v3 project.",
+        );
+      spec = edited.spec;
+    }
+    return { spec, creationMode: body.creationMode };
+  };
+
+  app.get("/api/templates", (req) => {
+    requireUser(req);
+    const query = z
+      .object({
+        industry: z.string().max(80).optional(),
+        style: z.string().max(80).optional(),
+        q: z.string().max(100).optional(),
+      })
+      .parse(req.query ?? {});
+    const needle = query.q?.trim().toLowerCase();
+    const style = query.style?.trim().toLowerCase();
+    const templates = PREMIUM_TEMPLATES_100.filter(
+      (template) =>
+        (!query.industry || template.industry === query.industry) &&
+        (!style ||
+          template.tags.some((tag) => tag.toLowerCase().includes(style)) ||
+          template.designDirection.toLowerCase().includes(style)) &&
+        (!needle ||
+          [
+            template.templateId,
+            template.industry,
+            template.subIndustry,
+            template.designDirection,
+            template.summary,
+            ...template.tags,
+          ].some((value) => value.toLowerCase().includes(needle))),
+    );
+    return {
+      data: {
+        total: PREMIUM_TEMPLATES_100.length,
+        count: templates.length,
+        industries: [
+          ...new Set(
+            PREMIUM_TEMPLATES_100.map((template) => template.industry),
+          ),
+        ],
+        templates: templates.map(templateSummary),
+      },
+    };
+  });
+
+  app.get("/api/templates/acceptance", (req) => {
+    requireUser(req);
+    const verified = PREMIUM_TEMPLATE_ACCEPTANCE_100.reduce(
+      (count, record) =>
+        count +
+        Object.values(record.criteria).filter(
+          (criterion) => criterion.status === "verified",
+        ).length,
+      0,
+    );
+    const total = PREMIUM_TEMPLATE_ACCEPTANCE_100.reduce(
+      (count, record) => count + Object.keys(record.criteria).length,
+      0,
+    );
+    return {
+      data: {
+        templates: PREMIUM_TEMPLATE_ACCEPTANCE_100,
+        summary: {
+          templateCount: PREMIUM_TEMPLATE_ACCEPTANCE_100.length,
+          verifiedCriteria: verified,
+          totalCriteria: total,
+          fullyAcceptedTemplates: PREMIUM_TEMPLATE_ACCEPTANCE_100.filter(
+            (record) =>
+              Object.values(record.criteria).every(
+                (criterion) => criterion.status === "verified",
+              ),
+          ).length,
+        },
+      },
+    };
+  });
+
+  app.get("/api/templates/:templateId", (req) => {
+    requireUser(req);
+    const template = premiumTemplateById(
+      templateIdParam.parse(req.params).templateId,
+    );
+    if (!template) throw notFound();
+    return { data: templateSummary(template) };
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/launch-kit", async (req) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id, "MEMBER");
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const approvedBrand = await brandOs.latest(site.id);
+    if (!approvedBrand)
+      throw new HttpError(
+        409,
+        "brand_missing",
+        "Approve a BrandOS before creating coordinated launch assets.",
+      );
+    const facts = designBriefSchema.partial().parse(req.body ?? {});
+    const description = facts.description?.trim() || site.description.trim();
+    if (!description)
+      throw new HttpError(
+        422,
+        "business_description_missing",
+        "Add a verified business description before creating launch assets.",
+      );
+    const kit = materializeTemplateLaunchKit(template, {
+      name: facts.name ?? site.name,
+      description,
+      services: facts.services ?? [],
+      ...(facts.whatsapp ? { whatsapp: facts.whatsapp } : {}),
+      ...(facts.phone ? { phone: facts.phone } : {}),
+      ...(facts.email ? { email: facts.email } : {}),
+    });
+    return {
+      data: {
+        ...kit,
+        brandOsVersion: approvedBrand.version,
+        brandOsHash: approvedBrand.hash,
+      },
+    };
+  });
+
+  app.get("/api/sites/:id/templates/state", async (req) => {
+    const { site } = await siteFor(req, idParam.parse(req.params).id);
+    const userId = requireUser(req).userId;
+    const rows = await platform.sql`
+      SELECT template_id, template_version, favorite, view_count,
+        selected_count, last_viewed_at, last_selected_at
+      FROM template_discovery_state
+      WHERE org_id=${site.orgId} AND user_id=${userId}
+      ORDER BY favorite DESC, last_viewed_at DESC NULLS LAST
+      LIMIT 100`;
+    return {
+      data: rows.map((row) => ({
+        templateId: String(row.template_id),
+        templateVersion: String(row.template_version),
+        favorite: Boolean(row.favorite),
+        viewCount: Number(row.view_count),
+        selectedCount: Number(row.selected_count),
+        lastViewedAt: row.last_viewed_at
+          ? new Date(row.last_viewed_at as string).toISOString()
+          : null,
+        lastSelectedAt: row.last_selected_at
+          ? new Date(row.last_selected_at as string).toISOString()
+          : null,
+      })),
+    };
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/view", async (req) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id);
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const userId = requireUser(req).userId;
+    await platform.sql`
+      INSERT INTO template_discovery_state
+        (org_id, user_id, template_id, template_version, view_count, last_viewed_at)
+      VALUES (${site.orgId}, ${userId}, ${template.templateId},
+        ${template.templateVersion}, 1, now())
+      ON CONFLICT (org_id, user_id, template_id) DO UPDATE SET
+        template_version=EXCLUDED.template_version,
+        view_count=template_discovery_state.view_count + 1,
+        last_viewed_at=now(), updated_at=now()`;
+    return { data: { templateId, viewed: true } };
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/favorite", async (req) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id);
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const { favorite } = z
+      .object({ favorite: z.boolean() })
+      .parse(req.body ?? {});
+    const userId = requireUser(req).userId;
+    await platform.sql`
+      INSERT INTO template_discovery_state
+        (org_id, user_id, template_id, template_version, favorite)
+      VALUES (${site.orgId}, ${userId}, ${template.templateId},
+        ${template.templateVersion}, ${favorite})
+      ON CONFLICT (org_id, user_id, template_id) DO UPDATE SET
+        template_version=EXCLUDED.template_version,
+        favorite=EXCLUDED.favorite, updated_at=now()`;
+    return { data: { templateId, favorite } };
+  });
+
+  app.get("/api/templates/:templateId/preview/*", (req, reply) => {
+    requireUser(req);
+    const { templateId } = templateIdParam.parse(req.params);
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const files = renderAnySite(template.baseSpec);
+    return sendArtifact(
+      reply,
+      files,
+      (req.params as Record<string, string>)["*"] ?? "",
+      `/api/templates/${templateId}/preview/`,
+      { "x-frame-options": "SAMEORIGIN" },
+    );
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/preview", async (req) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id, "MEMBER");
+    await entitled(site.orgId, "canGenerate");
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const prepared = await prepareTemplate(
+      template,
+      site,
+      templateRequestSchema.parse(req.body ?? {}),
+    );
+    const spec = prepared.spec;
+    const token = randomBytes(16).toString("hex");
+    for (const [key, held] of templatePreviews)
+      if (held.expires < Date.now()) templatePreviews.delete(key);
+    if (templatePreviews.size >= 200)
+      templatePreviews.delete(templatePreviews.keys().next().value!);
+    templatePreviews.set(token, {
+      userId: requireUser(req).userId,
+      expires: Date.now() + 30 * 60_000,
+      files: renderAnySite(spec),
+    });
+    return {
+      data: {
+        template: templateSummary(template),
+        previewUrl: `/api/template-previews/${token}/`,
+        brandOsVersion: spec.brand.osVersion,
+        deterministic: true,
+        creationMode: prepared.creationMode,
+      },
+    };
+  });
+
+  app.get("/api/template-previews/:token/*", (req, reply) => {
+    const { token } = z
+      .object({ token: z.string().regex(/^[a-f0-9]{32}$/) })
+      .parse(req.params);
+    const held = templatePreviews.get(token);
+    if (
+      !held ||
+      held.userId !== requireUser(req).userId ||
+      held.expires < Date.now()
+    )
+      throw notFound();
+    return sendArtifact(
+      reply,
+      held.files,
+      (req.params as Record<string, string>)["*"] ?? "",
+      `/api/template-previews/${token}/`,
+      { "x-frame-options": "SAMEORIGIN" },
+    );
+  });
+
+  app.post("/api/sites/:id/templates/:templateId/apply", async (req, reply) => {
+    const { id, templateId } = z
+      .object({ id: uuid, templateId: templateIdParam.shape.templateId })
+      .parse(req.params);
+    const { site } = await siteFor(req, id, "MEMBER");
+    await entitled(site.orgId, "canGenerate");
+    const template = premiumTemplateById(templateId);
+    if (!template) throw notFound();
+    const prepared = await prepareTemplate(
+      template,
+      site,
+      templateRequestSchema.parse(req.body ?? {}),
+    );
+    const spec = prepared.spec;
+    const previous = (await platform.listVersions(site.id))[0];
+    const version = await buildVersion(
+      site,
+      spec,
+      "DETERMINISTIC",
+      requireUser(req).userId,
+      previous?.id ? String(previous.id) : null,
+    );
+    await platform.sql`
+      INSERT INTO template_discovery_state
+        (org_id, user_id, template_id, template_version, selected_count, last_selected_at)
+      VALUES (${site.orgId}, ${requireUser(req).userId}, ${template.templateId},
+        ${template.templateVersion}, 1, now())
+      ON CONFLICT (org_id, user_id, template_id) DO UPDATE SET
+        template_version=EXCLUDED.template_version,
+        selected_count=template_discovery_state.selected_count + 1,
+        last_selected_at=now(), updated_at=now()`;
+    await platform.recordGeneration({
+      siteId: site.id,
+      orgId: site.orgId,
+      kind: "GENERATE",
+      prompt: `Template ${template.templateId}@${template.templateVersion}`,
+      status: "SUCCEEDED",
+      source: "DETERMINISTIC",
+      versionId: version.id,
+      inputTokens: 0,
+      outputTokens: 0,
+      createdBy: requireUser(req).userId,
+    });
+    await platform.recordUsage(site.orgId, site.id, "GENERATION", 1, {
+      source: "DETERMINISTIC",
+      templateId: template.templateId,
+      templateVersion: template.templateVersion,
+      creationMode: prepared.creationMode,
+    });
+    await platform.audit({
+      orgId: site.orgId,
+      actorUserId: requireUser(req).userId,
+      action: "site.template_applied",
+      objectType: "site_version",
+      objectId: version.id,
+      requestId: req.id,
+      metadata: {
+        templateId: template.templateId,
+        templateVersion: template.templateVersion,
+        creationMode: prepared.creationMode,
+      },
+    });
+    return reply.code(201).send({
+      data: {
+        version,
+        template: templateSummary(template),
+        creationMode: prepared.creationMode,
+      },
+    });
+  });
+
   app.post("/api/sites/:id/generate", async (req, reply) => {
     const { site } = await siteFor(req, idParam.parse(req.params).id, "MEMBER");
     await entitled(site.orgId, "canGenerate");
