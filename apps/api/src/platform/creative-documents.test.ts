@@ -5,6 +5,7 @@ import {
   renderSlideSvg,
   renderLogoProofSheetSvg,
 } from "./creative-documents.js";
+import { assessCreativeSource } from "./creative-evaluation.js";
 const brand = {
   version: 3,
   name: "Meridian Bakes",
@@ -609,6 +610,61 @@ describe("Krevstudio editable documents", () => {
         layers: [{ ...image, focalX: 1.5 }],
       }),
     ).toThrow();
+  });
+  it("places only an approved owner photo during initial generation", () => {
+    const photoId = crypto.randomUUID();
+    const photo = {
+      id: photoId,
+      url: "https://media.example.test/meridian-cake.webp",
+      alt: "Meridian Bakes celebration cake",
+      focal: { x: 0.72, y: 0.34 },
+    };
+    for (const direction of [0, 1, 2]) {
+      const document = buildCreativeDocument(
+        {
+          kind: "flyer",
+          title: "Cake launch",
+          headline: "Celebration cakes made to order",
+          description: "Choose a size and contact the bakery to enquire.",
+          cta: "Contact us",
+          direction,
+          photoId,
+        },
+        { ...brand, approvedPhoto: photo },
+      );
+      expect(document.approvedPhotoIds).toEqual([photoId]);
+      const image = document.slides[0]!.layers.find(
+        (layer) => layer.type === "image",
+      );
+      expect(image).toMatchObject({
+        src: photo.url,
+        alt: photo.alt,
+        focalX: 0.72,
+        focalY: 0.34,
+      });
+      expect(document.slides[0]!.layers).toContainEqual(image);
+      expect(renderSlideSvg(document.slides[0]!)).toContain(photo.url);
+      expect(
+        assessCreativeSource(document).filter(
+          (finding) => finding.severity === "BLOCKER",
+        ),
+      ).toEqual([]);
+    }
+    const withoutServerApproval = buildCreativeDocument(
+      {
+        kind: "flyer",
+        title: "Cake launch",
+        headline: "Celebration cakes",
+        photoId,
+      },
+      brand,
+    );
+    expect(withoutServerApproval.approvedPhotoIds).toEqual([]);
+    expect(
+      withoutServerApproval.slides[0]!.layers.some(
+        (layer) => layer.type === "image",
+      ),
+    ).toBe(false);
   });
   it("rejects unsafe layer data and excessive resource use", () => {
     const doc = buildCreativeDocument(

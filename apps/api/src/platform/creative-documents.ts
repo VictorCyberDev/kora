@@ -89,6 +89,7 @@ export const creativeDocumentSchema = z.object({
   title: z.string().trim().min(1).max(120),
   brandVersion: z.number().int().min(1).max(100000),
   approvedLogoId: z.string().uuid().nullable().default(null),
+  approvedPhotoIds: z.array(z.string().uuid()).max(10).default([]),
   logoForm: z
     .enum([
       "wordmark",
@@ -138,6 +139,7 @@ export const createDocumentSchema = z.object({
       height: z.number().int().min(128).max(4096),
     })
     .optional(),
+  photoId: z.string().uuid().optional(),
 });
 export const editDocumentSchema = z.object({
   revision: z.number().int().min(1),
@@ -272,6 +274,33 @@ function ellipse(
     fill,
   };
 }
+function approvedImage(
+  photo: NonNullable<
+    Parameters<typeof buildCreativeDocument>[1]["approvedPhoto"]
+  >,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): GraphicLayer {
+  return {
+    id: uid(),
+    type: "image",
+    x,
+    y,
+    width,
+    height,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    fill: "#ffffff",
+    src: photo.url,
+    alt: photo.alt,
+    fit: "cover",
+    focalX: photo.focal.x,
+    focalY: photo.focal.y,
+  };
+}
 export function buildCreativeDocument(
   rawRequest: z.input<typeof createDocumentSchema>,
   brand: {
@@ -279,6 +308,12 @@ export function buildCreativeDocument(
     name: string;
     typeVoice?: string;
     approvedLogo?: { id: string; source: CreativeDocument } | null;
+    approvedPhoto?: {
+      id: string;
+      url: string;
+      alt: string;
+      focal: { x: number; y: number };
+    } | null;
     colors?: {
       background: string;
       foreground: string;
@@ -631,6 +666,241 @@ export function buildCreativeDocument(
             fill: ink,
           });
           layers.push(rectangle(300 + signatureOffset, 735, 230, 12, ink, 6));
+        }
+      }
+    } else if (brand.approvedPhoto) {
+      // Approved owner media receives a dedicated layout instead of being
+      // dropped over typography after generation. Each direction reserves a
+      // real image region and keeps copy/CTA in non-overlapping zones.
+      const photo = brand.approvedPhoto;
+      const margin = Math.round(width * 0.075);
+      const headlineSize = Math.min(94, Math.round(width * 0.076));
+      const hasDescription =
+        index === 0 &&
+        !!request.description &&
+        request.description.trim() !== header.trim();
+      if (variant === 0) {
+        const imageHeight = Math.round(height * 0.36);
+        layers.push(approvedImage(photo, 0, 0, width, imageHeight));
+        layers.push(rectangle(0, imageHeight, width, 10, highlight));
+        layers.push(
+          textLayer(
+            brandName.toUpperCase(),
+            margin,
+            Math.round(height * 0.415),
+            width - margin * 2,
+            25,
+            ink,
+            "700",
+          ),
+        );
+        const headlineTop = Math.round(height * 0.49);
+        const headlineBottom = Math.round(
+          height * (hasDescription ? 0.65 : request.cta ? 0.8 : 0.94),
+        );
+        const headline = fittedHeadline(
+          header,
+          margin,
+          headlineTop,
+          width - margin * 2,
+          headlineSize,
+          ink,
+          "900",
+          headlineBottom - headlineTop,
+        );
+        headline.fontFamily = displayFamily;
+        layers.push(headline);
+        if (hasDescription) {
+          const top = Math.max(
+            Math.round(height * 0.68),
+            headlineTop + headline.height + 10,
+          );
+          const bottom = Math.round(height * (request.cta ? 0.8 : 0.94));
+          if (bottom > top + 16)
+            layers.push(
+              fittedHeadline(
+                request.description,
+                margin,
+                top,
+                width - margin * 2,
+                27,
+                ink,
+                "400",
+                bottom - top,
+              ),
+            );
+        }
+        if (request.cta) {
+          const top = Math.round(height * 0.84);
+          layers.push(
+            rectangle(margin, top, width - margin * 2, 78, highlight, 6),
+          );
+          layers.push(
+            textLayer(
+              request.cta,
+              margin + 20,
+              top + 13,
+              width - margin * 2 - 40,
+              27,
+              background,
+              "700",
+            ),
+          );
+        }
+      } else if (variant === 1) {
+        const imageX = Math.round(width * 0.57);
+        layers.push(approvedImage(photo, imageX, 0, width - imageX, height));
+        layers.push(rectangle(imageX - 9, 0, 9, height, highlight));
+        const textWidth = imageX - margin * 1.45;
+        layers.push(
+          textLayer(
+            brandName.toUpperCase(),
+            margin,
+            Math.round(height * 0.09),
+            textWidth,
+            24,
+            ink,
+            "700",
+          ),
+        );
+        const headlineTop = Math.round(height * 0.24);
+        const headlineBottom = Math.round(
+          height * (hasDescription ? 0.55 : request.cta ? 0.73 : 0.92),
+        );
+        const headline = fittedHeadline(
+          header,
+          margin,
+          headlineTop,
+          textWidth,
+          Math.round(headlineSize * 0.76),
+          ink,
+          "900",
+          headlineBottom - headlineTop,
+        );
+        headline.fontFamily = displayFamily;
+        layers.push(headline);
+        if (hasDescription) {
+          const top = Math.max(
+            Math.round(height * 0.59),
+            headlineTop + headline.height + 10,
+          );
+          const bottom = Math.round(height * (request.cta ? 0.73 : 0.92));
+          if (bottom > top + 16)
+            layers.push(
+              fittedHeadline(
+                request.description,
+                margin,
+                top,
+                textWidth,
+                25,
+                ink,
+                "400",
+                bottom - top,
+              ),
+            );
+        }
+        if (request.cta) {
+          const top = Math.round(height * 0.78);
+          layers.push(rectangle(margin, top, textWidth, 76, highlight, 6));
+          layers.push(
+            textLayer(
+              request.cta,
+              margin + 18,
+              top + 13,
+              textWidth - 36,
+              25,
+              background,
+              "700",
+            ),
+          );
+        }
+      } else {
+        layers.push(
+          textLayer(
+            brandName.toUpperCase(),
+            margin,
+            Math.round(height * 0.07),
+            width - margin * 2,
+            25,
+            ink,
+            "700",
+          ),
+        );
+        const headlineTop = Math.round(height * 0.15);
+        const headlineBottom = Math.round(height * 0.3);
+        const headline = fittedHeadline(
+          header,
+          margin,
+          headlineTop,
+          width - margin * 2,
+          Math.round(headlineSize * 0.78),
+          ink,
+          "900",
+          headlineBottom - headlineTop,
+        );
+        headline.fontFamily = displayFamily;
+        layers.push(headline);
+        const imageTop = Math.round(height * 0.35);
+        const imageHeight = Math.round(height * 0.36);
+        layers.push(
+          approvedImage(
+            photo,
+            margin,
+            imageTop,
+            width - margin * 2,
+            imageHeight,
+          ),
+        );
+        layers.push(
+          rectangle(
+            margin,
+            imageTop + imageHeight,
+            width - margin * 2,
+            8,
+            highlight,
+          ),
+        );
+        if (hasDescription) {
+          const top = Math.round(height * 0.75);
+          const bottom = Math.round(height * (request.cta ? 0.83 : 0.94));
+          if (bottom > top + 16)
+            layers.push(
+              fittedHeadline(
+                request.description,
+                margin,
+                top,
+                Math.round((width - margin * 2) * 0.58),
+                25,
+                ink,
+                "400",
+                bottom - top,
+              ),
+            );
+        }
+        if (request.cta) {
+          const top = Math.round(height * 0.86);
+          const actionWidth = Math.round((width - margin * 2) * 0.52);
+          layers.push(
+            rectangle(
+              width - margin - actionWidth,
+              top,
+              actionWidth,
+              72,
+              ink,
+              6,
+            ),
+          );
+          const action = textLayer(
+            request.cta,
+            width - margin - actionWidth + 16,
+            top + 12,
+            actionWidth - 32,
+            25,
+            background,
+            "700",
+          );
+          action.align = "right";
+          layers.push(action);
         }
       }
     } else {
@@ -1176,6 +1446,7 @@ export function buildCreativeDocument(
     title: request.title,
     brandVersion: brand.version,
     approvedLogoId: brand.approvedLogo?.id ?? null,
+    approvedPhotoIds: brand.approvedPhoto ? [brand.approvedPhoto.id] : [],
     logoForm: request.kind === "logo" ? request.logoForm : null,
     designSkillIds: skills.entries.map((entry) => entry.id),
     slides,

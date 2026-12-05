@@ -185,6 +185,7 @@ export function KrevCreativeStudio() {
     [id],
   );
   const [selectedPhoto, setSelectedPhoto] = useState("");
+  const [creationPhotoId, setCreationPhotoId] = useState("");
   const list = useLoad(
     () => api<J[]>("GET", `/api/sites/${id}/creative-documents`),
     [id],
@@ -326,6 +327,9 @@ export function KrevCreativeStudio() {
           slides: createKind === "carousel" ? slideCount : 1,
           direction,
           logoForm,
+          ...(creationPhotoId && createKind !== "logo"
+            ? { photoId: creationPhotoId }
+            : {}),
           ...(customWidth >= 128 && customHeight >= 128
             ? { customSize: { width: customWidth, height: customHeight } }
             : {}),
@@ -382,6 +386,9 @@ export function KrevCreativeStudio() {
         cta,
         direction,
         logoForm,
+        ...(creationPhotoId && createKind !== "logo"
+          ? { photoId: creationPhotoId }
+          : {}),
         ...(customWidth >= 128 && customHeight >= 128
           ? { customSize: { width: customWidth, height: customHeight } }
           : {}),
@@ -1041,6 +1048,26 @@ export function KrevCreativeStudio() {
               onChange={(e) => setCta(e.target.value)}
             />
           </label>
+          {createKind !== "logo" && (assets.data?.photos ?? []).length > 0 && (
+            <label>
+              Approved business photo{" "}
+              <select
+                value={creationPhotoId}
+                onChange={(e) => setCreationPhotoId(e.target.value)}
+              >
+                <option value="">Typography-led design</option>
+                {(assets.data?.photos ?? []).map((photo: J) => (
+                  <option key={photo.id} value={photo.id}>
+                    {photo.alt || photo.role || "Approved photo"}
+                  </option>
+                ))}
+              </select>
+              <span className="small muted">
+                The selected owner-approved photo is placed during generation,
+                with its crop focus and provenance preserved.
+              </span>
+            </label>
+          )}
           <button
             type="button"
             className="btn ghost"

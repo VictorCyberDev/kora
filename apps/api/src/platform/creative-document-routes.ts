@@ -109,6 +109,23 @@ export function registerCreativeDocumentRoutes(
       );
   }
 
+  async function approvedPhoto(siteId: string, photoId?: string) {
+    if (!photoId) return null;
+    const media = await loadOwnerMedia(
+      platform.sql,
+      siteId,
+      mediaBase(publicMediaUrl),
+    );
+    const photo = media.photos.find((item) => item.id === photoId);
+    if (!photo)
+      throw new HttpError(
+        422,
+        "unapproved_graphic_asset",
+        "Choose an approved photo from this business's Media Library.",
+      );
+    return photo;
+  }
+
   async function siteFor(
     req: FastifyRequest,
     id: string,
@@ -151,6 +168,7 @@ export function registerCreativeDocumentRoutes(
       "MEMBER",
     );
     const request = createDocumentSchema.parse(req.body);
+    const photo = await approvedPhoto(site.id, request.photoId);
     const brand = await brandStore.latest(site.id);
     const approvedLogoId = brand?.brandOs.visual.logoAssetId;
     const logo = approvedLogoId
@@ -175,6 +193,7 @@ export function registerCreativeDocumentRoutes(
             source: creativeDocumentSchema.parse(logo.source),
           }
         : null,
+      approvedPhoto: photo,
     };
     const directions = [0, 1, 2].map((direction) => {
       const source = buildCreativeDocument({ ...request, direction }, identity);
@@ -225,6 +244,7 @@ export function registerCreativeDocumentRoutes(
       "MEMBER",
     );
     const request = createDocumentSchema.parse(req.body);
+    const photo = await approvedPhoto(site.id, request.photoId);
     if (billing) {
       const { entitlements } = await billing.entitlements(site.orgId);
       if (!entitlements.canGenerate)
@@ -269,6 +289,7 @@ export function registerCreativeDocumentRoutes(
       {
         version,
         approvedLogo,
+        approvedPhoto: photo,
         name: brand?.brandOs.name ?? site.name,
         ...(brand
           ? {
