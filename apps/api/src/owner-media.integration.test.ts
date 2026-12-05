@@ -102,6 +102,68 @@ d("owner media: logo and photos", () => {
     expect(thumb.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
+  it("uses an approved owner photo in initial graphic directions and canonicalizes provenance", async () => {
+    const { o, site } = await setup("om-graphic-generation@example.com");
+    const uploaded = await upload(
+      o.cookie,
+      site.id,
+      stock("bakery-cake-frosting.webp"),
+      "kind=photo&filename=celebration-cake.webp",
+    );
+    expect(uploaded.status).toBe(201);
+    const photoId = String(uploaded.json.data!.id);
+    const request = {
+      kind: "flyer",
+      title: "Celebration cake launch",
+      headline: "Celebration cakes made to order",
+      description: "Contact the bakery to discuss size and collection.",
+      cta: "Contact us",
+      photoId,
+    };
+    const preview = await h.call(
+      "POST",
+      `/api/sites/${site.id}/creative-documents/preview`,
+      { cookie: o.cookie, body: request },
+    );
+    expect(preview.status).toBe(200);
+    expect(preview.json.data.directions).toHaveLength(3);
+    for (const direction of preview.json.data.directions) {
+      expect(direction.source.approvedPhotoIds).toEqual([photoId]);
+      expect(
+        direction.source.slides[0].layers.some(
+          (layer: { type: string; src?: string }) =>
+            layer.type === "image" &&
+            layer.src?.startsWith("https://media.test.example/"),
+        ),
+      ).toBe(true);
+    }
+    const made = await h.call(
+      "POST",
+      `/api/sites/${site.id}/creative-documents`,
+      { cookie: o.cookie, body: request },
+    );
+    expect(made.status).toBe(201);
+    expect(made.json.data.source.approvedPhotoIds).toEqual([photoId]);
+    const tampered = structuredClone(made.json.data.source);
+    tampered.approvedPhotoIds = [crypto.randomUUID()];
+    const saved = await h.call(
+      "PUT",
+      `/api/sites/${site.id}/creative-documents/${made.json.data.id}`,
+      { cookie: o.cookie, body: { revision: 1, source: tampered } },
+    );
+    expect(saved.status).toBe(200);
+    expect(saved.json.data.source.approvedPhotoIds).toEqual([photoId]);
+    const unapproved = await h.call(
+      "POST",
+      `/api/sites/${site.id}/creative-documents`,
+      {
+        cookie: o.cookie,
+        body: { ...request, photoId: crypto.randomUUID() },
+      },
+    );
+    expect(unapproved.status).toBe(422);
+  });
+
   it("does not trust the declared type: SVG, GIF, HTML, executables, PDFs, corrupt and empty files are refused", async () => {
     const { o, site } = await setup("om-bad@example.com");
     const cases: Array<[string, Buffer, number]> = [
