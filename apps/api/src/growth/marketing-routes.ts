@@ -110,6 +110,29 @@ export function registerMarketingRoutes(
     requireOrgRole(req, site.orgId, min);
     return site;
   };
+  const contextSnapshot = async (siteId: string) => {
+    const row = (
+      await platform.sql`SELECT
+        COALESCE((SELECT max(revision) FROM business_profiles WHERE site_id=${siteId}),0)::int AS business_profile,
+        COALESCE((SELECT max(version) FROM brand_os_versions WHERE site_id=${siteId}),0)::int AS brand_os,
+        COALESCE((SELECT max(number) FROM site_versions WHERE site_id=${siteId}),0)::int AS website,
+        COALESCE((SELECT count(*) FROM creative_documents WHERE site_id=${siteId}),0)::int AS graphics_documents,
+        COALESCE((SELECT max(revision) FROM creative_documents WHERE site_id=${siteId}),0)::int AS graphics_revision,
+        COALESCE((SELECT count(*) FROM motion_projects WHERE site_id=${siteId} AND deleted_at IS NULL),0)::int AS motion_projects,
+        COALESCE((SELECT max(revision) FROM motion_projects WHERE site_id=${siteId} AND deleted_at IS NULL),0)::int AS motion_revision,
+        COALESCE((SELECT count(*) FROM campaigns WHERE site_id=${siteId}),0)::int AS campaigns`
+    )[0];
+    return {
+      businessProfile: Number(row?.business_profile ?? 0),
+      brandOs: Number(row?.brand_os ?? 0),
+      website: Number(row?.website ?? 0),
+      graphicsDocuments: Number(row?.graphics_documents ?? 0),
+      graphicsRevision: Number(row?.graphics_revision ?? 0),
+      motionProjects: Number(row?.motion_projects ?? 0),
+      motionRevision: Number(row?.motion_revision ?? 0),
+      campaigns: Number(row?.campaigns ?? 0),
+    };
+  };
   const need = async (site: Site) => {
     const g = await gather(site);
     if (!g.profile || !g.inputs)
@@ -263,13 +286,17 @@ export function registerMarketingRoutes(
         "objective_unclear",
         "Clarify the business outcome before starting Build or Improve mode.",
       );
+    const planWithContext = {
+      ...plan,
+      contextSnapshot: await contextSnapshot(site.id),
+    };
     const runId = crypto.randomUUID();
     const state = plan.missing.length > 0 ? "BLOCKED" : "ACTIVE";
     const inserted = (
       await platform.sql`INSERT INTO orchestration_runs
         (id,org_id,site_id,created_by,mode,objective,objective_kind,plan,state,idempotency_key)
         VALUES (${runId},${site.orgId},${site.id},${actor.userId},${body.mode},
-          ${body.objective},${plan.objective},${platform.sql.json(asJson(plan))},${state},${body.idempotencyKey})
+          ${body.objective},${plan.objective},${platform.sql.json(asJson(planWithContext))},${state},${body.idempotencyKey})
         ON CONFLICT (org_id,idempotency_key) DO NOTHING RETURNING id`
     )[0];
     if (!inserted) {
@@ -339,7 +366,14 @@ export function registerMarketingRoutes(
       metadata: { mode: body.mode, objective: plan.objective, state },
     });
     return reply.code(201).send({
-      data: { id: runId, mode: body.mode, state, plan, tasks, replayed: false },
+      data: {
+        id: runId,
+        mode: body.mode,
+        state,
+        plan: planWithContext,
+        tasks,
+        replayed: false,
+      },
     });
   });
 
@@ -365,6 +399,45 @@ export function registerMarketingRoutes(
       })),
     };
   });
+
+  app.get(
+    "/api/sites/:id/orchestration-runs/:runId/version-comparison",
+    async (req) => {
+      const site = await siteFor(req, "VIEWER");
+      const { runId } = z.object({ runId: uuid }).parse(req.params);
+      const run = (
+        await platform.sql`SELECT plan FROM orchestration_runs
+          WHERE id=${runId} AND site_id=${site.id} AND org_id=${site.orgId}`
+      )[0];
+      if (!run) throw notFound();
+      const plan = z
+        .object({
+          contextSnapshot: z
+            .record(z.string(), z.number().int().nonnegative())
+            .optional(),
+        })
+        .passthrough()
+        .parse(run.plan);
+      const baseline = plan.contextSnapshot ?? {};
+      const current = await contextSnapshot(site.id);
+      const changes = Object.entries(current)
+        .filter(([key, value]) => baseline[key] !== value)
+        .map(([capability, value]) => ({
+          capability,
+          before: baseline[capability] ?? 0,
+          after: value,
+        }));
+      return {
+        data: {
+          runId,
+          baseline,
+          current,
+          changed: changes.length > 0,
+          changes,
+        },
+      };
+    },
+  );
 
   app.post(
     "/api/sites/:id/orchestration-runs/:runId/reconcile",
@@ -405,7 +478,15 @@ export function registerMarketingRoutes(
         if (capability === "Graphics Studio" || capability === "Launch Kit")
           return recent("creative_documents");
         if (capability === "Content Calendar") return recent("calendar_items");
-        if (capability === "Motion Studio") return recent("motion_projects");
+        if (capability === "Motion Studio") {
+          const row = (
+            await platform.sql`SELECT id FROM motion_renders
+              WHERE site_id=${site.id} AND status='READY' AND asset_id IS NOT NULL
+                AND created_at >= ${startedAt}
+              ORDER BY updated_at DESC LIMIT 1`
+          )[0];
+          return row ? { type: "motion_render", id: String(row.id) } : null;
+        }
         if (capability === "Website Studio") return recent("site_versions");
         if (["BrandOS", "Brand Studio", "Logo Studio"].includes(capability)) {
           const row = (
@@ -425,10 +506,67 @@ export function registerMarketingRoutes(
         }
         return null;
       };
+      const workerFailureFor = async (capability: string) => {
+        if (capability === "Motion Studio") {
+          const row = (
+            await platform.sql`SELECT id,error FROM motion_renders
+              WHERE site_id=${site.id} AND status='FAILED'
+                AND created_at >= ${startedAt}
+              ORDER BY updated_at DESC LIMIT 1`
+          )[0];
+          return row
+            ? {
+                type: "motion_render",
+                id: String(row.id),
+                error: String(row.error ?? "Motion rendering failed."),
+              }
+            : null;
+        }
+        if (capability === "Content Calendar") {
+          const row = (
+            await platform.sql`SELECT id,error FROM publish_jobs
+              WHERE site_id=${site.id} AND state='FAILED'
+                AND created_at >= ${startedAt}
+              ORDER BY updated_at DESC LIMIT 1`
+          )[0];
+          return row
+            ? {
+                type: "publish_job",
+                id: String(row.id),
+                error: String(row.error ?? "Publishing failed."),
+              }
+            : null;
+        }
+        return null;
+      };
       let accepted = 0;
+      let failed = 0;
       for (const task of candidates) {
         const evidence = await evidenceFor(String(task.capability));
-        if (!evidence) continue;
+        if (!evidence) {
+          const failure = await workerFailureFor(String(task.capability));
+          if (!failure) continue;
+          const changed = (
+            await platform.sql`UPDATE orchestration_tasks SET state='FAILED',
+              last_error=${failure.error.slice(0, 300)},updated_at=${now()}
+              WHERE id=${String(task.id)} AND run_id=${runId} AND state='READY'
+              RETURNING id`
+          )[0];
+          if (!changed) continue;
+          failed++;
+          await platform.sql`INSERT INTO orchestration_events
+            (id,run_id,org_id,kind,detail) VALUES
+            (${crypto.randomUUID()},${runId},${site.orgId},'TASK_FAILED',
+              ${platform.sql.json(
+                asJson({
+                  taskId: String(task.id),
+                  sourceType: failure.type,
+                  sourceId: failure.id,
+                  error: failure.error.slice(0, 300),
+                }),
+              )})`;
+          continue;
+        }
         const changed = (
           await platform.sql`UPDATE orchestration_tasks SET state='COMPLETED',
             evidence_type=${evidence.type},evidence_id=${evidence.id},
@@ -451,6 +589,7 @@ export function registerMarketingRoutes(
           id: runId,
           state: String(run.state),
           accepted,
+          failed,
           tasks: tasks.map((task) => ({
             id: String(task.id),
             title: String(task.title),

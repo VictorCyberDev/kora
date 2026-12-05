@@ -445,6 +445,13 @@ d("voice-first intent and one-truth checks", () => {
         )[0]!.n,
       ),
     ).toBe(0);
+    const unchanged = await h.call(
+      "GET",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/version-comparison`,
+      { cookie: a.cookie },
+    );
+    expect(unchanged.status).toBe(200);
+    expect(unchanged.json.data).toMatchObject({ changed: false, changes: [] });
     const day = (offset: number) =>
       new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
     const campaign = await h.call("POST", `/api/sites/${s.id}/campaigns`, {
@@ -458,6 +465,17 @@ d("voice-first intent and one-truth checks", () => {
       },
     });
     expect(campaign.status).toBe(201);
+    const compared = await h.call(
+      "GET",
+      `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/version-comparison`,
+      { cookie: a.cookie },
+    );
+    expect(compared.status).toBe(200);
+    expect(compared.json.data.changes).toContainEqual({
+      capability: "campaigns",
+      before: 0,
+      after: 1,
+    });
     const reconciled = await h.call(
       "POST",
       `/api/sites/${s.id}/orchestration-runs/${started.json.data.id}/reconcile`,
@@ -631,6 +649,30 @@ d("voice-first intent and one-truth checks", () => {
       },
     );
     expect(cancellable.status).toBe(201);
+    const failedRenderId = crypto.randomUUID();
+    await h.sql`INSERT INTO motion_renders
+      (id,site_id,org_id,spec,brand_version,business_name,status,error)
+      VALUES (${failedRenderId},${s.id},${a.orgId},'{}'::jsonb,1,
+        'Mkt Kitchen','FAILED','FFmpeg exited before producing an MP4')`;
+    const workerFailure = await h.call(
+      "POST",
+      `/api/sites/${s.id}/orchestration-runs/${cancellable.json.data.id}/reconcile`,
+      { cookie: a.cookie },
+    );
+    expect(workerFailure.status).toBe(200);
+    expect(workerFailure.json.data.failed).toBe(1);
+    expect(workerFailure.json.data.tasks).toContainEqual(
+      expect.objectContaining({ capability: "Motion Studio", state: "FAILED" }),
+    );
+    expect(
+      Number(
+        (
+          await h.sql`SELECT count(*)::int AS n FROM orchestration_events
+            WHERE run_id=${cancellable.json.data.id} AND kind='TASK_FAILED'
+              AND detail->>'sourceId'=${failedRenderId}`
+        )[0]!.n,
+      ),
+    ).toBe(1);
     const cancelled = await h.call(
       "POST",
       `/api/sites/${s.id}/orchestration-runs/${cancellable.json.data.id}/cancel`,

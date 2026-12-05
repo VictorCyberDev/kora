@@ -78,6 +78,7 @@ jobs:
           test -f apps/api/dist/db/migrations/046_orchestration_sessions.sql
           test -f apps/api/dist/db/migrations/047_orchestration_evidence.sql
           test -f apps/api/dist/db/migrations/048_orchestration_owner_approval.sql
+          test -f apps/api/dist/db/migrations/049_orchestration_worker_failures.sql
           test -f packages/site-fonts/dist/index.js
           test -f packages/site-media/dist/index.js
           test -f packages/site-media/files/restaurant-timber-ceiling.webp

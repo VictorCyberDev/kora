@@ -14,6 +14,16 @@ const AUTH: Record<string, string> = {
   APPROVAL_REQUIRED: "Krevstudio will ask you before anything goes public.",
   DENY: "Krevstudio will not do this for you.",
 };
+const VERSION_LABELS: Record<string, string> = {
+  businessProfile: "Business profile",
+  brandOs: "BrandOS",
+  website: "Website",
+  graphicsDocuments: "Graphics projects",
+  graphicsRevision: "Graphics revision",
+  motionProjects: "Motion projects",
+  motionRevision: "Motion revision",
+  campaigns: "Campaigns",
+};
 
 type Rec = {
   start(): void;
@@ -40,6 +50,7 @@ function TellKrevstudio({ id }: { id: string }) {
   const [text, setText] = useState("");
   const [intent, setIntent] = useState<J | null>(null);
   const [run, setRun] = useState<J | null>(null);
+  const [comparison, setComparison] = useState<J | null>(null);
   const [starting, setStarting] = useState(false);
   const [listening, setListening] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -47,6 +58,7 @@ function TellKrevstudio({ id }: { id: string }) {
   const ask = async (t: string) => {
     setErr(null);
     setRun(null);
+    setComparison(null);
     try {
       setIntent(
         await api<J>("POST", `/api/sites/${id}/plan`, { objective: t }),
@@ -171,6 +183,23 @@ function TellKrevstudio({ id }: { id: string }) {
         `/api/sites/${id}/orchestration-runs/${run.id}/cancel`,
       );
       setRun({ ...run, ...cancelled });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+  const compareVersions = async () => {
+    if (!run) return;
+    setStarting(true);
+    setErr(null);
+    try {
+      setComparison(
+        await api<J>(
+          "GET",
+          `/api/sites/${id}/orchestration-runs/${run.id}/version-comparison`,
+        ),
+      );
     } catch (e) {
       setErr(errText(e));
     } finally {
@@ -302,6 +331,13 @@ function TellKrevstudio({ id }: { id: string }) {
                 >
                   Check completed work
                 </button>
+                <button
+                  className="btn sm ghost"
+                  disabled={starting}
+                  onClick={() => void compareVersions()}
+                >
+                  Compare versions
+                </button>
                 {["ACTIVE", "BLOCKED"].includes(run.state) && (
                   <button
                     className="btn sm quiet"
@@ -312,6 +348,13 @@ function TellKrevstudio({ id }: { id: string }) {
                   </button>
                 )}
               </div>
+              {comparison && (
+                <Notice kind="info">
+                  {comparison.changed
+                    ? `${comparison.changes.length} project area${comparison.changes.length === 1 ? " has" : "s have"} changed since this session started: ${comparison.changes.map((change: J) => `${VERSION_LABELS[change.capability] ?? change.capability} (${change.before} → ${change.after})`).join(", ")}.`
+                    : "No tracked business or creative version has changed since this session started."}
+                </Notice>
+              )}
             </div>
           )}
         </div>
