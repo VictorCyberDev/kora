@@ -131,10 +131,20 @@ export function registerOwnerMediaRoutes(
             "media_duplicate",
             "That picture is already in your library.",
           );
+        const filename = safeFilename(q.filename);
+        const alt =
+          q.alt?.trim() ||
+          filename
+            .replace(/\.[^.]+$/, "")
+            .replace(/[._-]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 200) ||
+          (q.kind === "logo" ? "Business logo" : "Business photo");
         const provenance = {
           sourceType: "owner-supplied",
           uploadedBy: user.userId,
-          filename: safeFilename(q.filename),
+          filename,
           originalFormat: p.format,
           originalBytes: p.originalBytes,
           reviewStatus: "owner-approved",
