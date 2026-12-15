@@ -93,6 +93,7 @@ d("owner media: logo and photos", () => {
       })
     ).json.data;
     expect(list.items).toHaveLength(1);
+    expect(list.items[0].alt).toBe("chocolate cake product");
     expect(list.designsCanUse).toBe(true);
     const thumb = await fetch(`${h.base}${list.items[0].thumbUrl as string}`, {
       headers: { cookie: o.cookie },
@@ -125,7 +126,7 @@ d("owner media: logo and photos", () => {
       `/api/sites/${site.id}/creative-documents/preview`,
       { cookie: o.cookie, body: request },
     );
-    expect(preview.status).toBe(200);
+    expect(preview.status, JSON.stringify(preview.json)).toBe(200);
     expect(preview.json.data.directions).toHaveLength(3);
     for (const direction of preview.json.data.directions) {
       expect(direction.source.approvedPhotoIds).toEqual([photoId]);
