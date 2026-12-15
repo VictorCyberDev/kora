@@ -153,7 +153,7 @@ export function registerOwnerMediaRoutes(
           if (q.kind === "logo")
             await tx`UPDATE owner_media SET removed_at=now(), replaced_by=${id} WHERE site_id=${site.id} AND kind='logo' AND removed_at IS NULL`;
           await tx`INSERT INTO owner_media (id, site_id, org_id, kind, role, sha256, width, height, has_alpha, alt, quality, provenance, v640, v1280, v1920, logo_png, thumb, created_by)
-          VALUES (${id}, ${site.id}, ${site.orgId}, ${q.kind}, ${role}, ${p.sha256}, ${p.width}, ${p.height}, ${p.hasAlpha}, ${q.alt ?? ""}, ${tx.json(toJson(p.quality))}, ${tx.json(toJson(provenance))},
+          VALUES (${id}, ${site.id}, ${site.orgId}, ${q.kind}, ${role}, ${p.sha256}, ${p.width}, ${p.height}, ${p.hasAlpha}, ${alt}, ${tx.json(toJson(p.quality))}, ${tx.json(toJson(provenance))},
           ${p.v640 ?? null}, ${p.v1280 ?? null}, ${p.v1920 ?? null}, ${p.logoPng ?? null}, ${p.thumb}, ${user.userId})`;
         });
         await platform.audit({
