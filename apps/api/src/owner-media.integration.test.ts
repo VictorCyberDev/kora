@@ -93,6 +93,7 @@ d("owner media: logo and photos", () => {
       })
     ).json.data;
     expect(list.items).toHaveLength(1);
+    expect(list.items[0].alt).toBe("chocolate cake product");
     expect(list.designsCanUse).toBe(true);
     const thumb = await fetch(`${h.base}${list.items[0].thumbUrl as string}`, {
       headers: { cookie: o.cookie },
