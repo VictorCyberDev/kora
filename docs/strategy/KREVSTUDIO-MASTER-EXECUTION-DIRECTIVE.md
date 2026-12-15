@@ -1,3 +1,5 @@
+<!-- prettier-ignore-start -->
+
 # Krevstudio Master Execution Directive
 
 **Version:** 1.0  
@@ -331,3 +333,5 @@ Krevstudio is not release-ready until:
 - Documentation, known limitations and customer-facing claims match actual deployed behavior.
 
 **No milestone is complete by assertion. Completion requires reproducible evidence on the exact release candidate.**
+
+<!-- prettier-ignore-end -->
