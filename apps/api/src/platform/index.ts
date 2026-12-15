@@ -382,7 +382,7 @@ export function registerPlatform(
   registerCreativeDocumentRoutes(
     app,
     platform,
-    config.KORA_PUBLIC_URL,
+    config.KORA_MEDIA_PUBLIC_URL ?? config.KORA_PUBLIC_URL,
     rt.billing,
   );
   registerRoutes(app, {
